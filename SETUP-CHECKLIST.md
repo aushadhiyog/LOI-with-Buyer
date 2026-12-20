@@ -56,10 +56,13 @@ web3formsKey: 'YOUR_ACCESS_KEY_HERE',
 
 ### 4️⃣ Supabase Submission Setup
 - [ ] `buyer-submit` (Buyer records) and `registration-pdf` (Farmer/Collector PDFs) Edge Functions are deployed in this project
+- [ ] Apply every SQL file in `supabase/migrations/` to this Supabase project, in filename order, before testing buyer registration
 - [ ] In Supabase Dashboard → Edge Functions → Secrets, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
 - [ ] Keep Telegram credentials out of every frontend file and GitHub repository
 - [ ] Rotate the old bot token with @BotFather if it has ever been committed publicly
 - [ ] For local Edge Function testing, use the ignored `.env.local` in this repository root; never commit it
+
+If the form reports that it could not register a buyer, the database registration RPC may be missing. Confirm all migrations are applied, then redeploy `buyer-submit`; Telegram delivery cannot start until registration succeeds.
 
 ### 5️⃣ GitHub Repository Setup (5 minutes)
 - [ ] GitHub par login kiya

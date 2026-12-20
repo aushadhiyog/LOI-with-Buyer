@@ -13,6 +13,9 @@
   let pendingRequestKey = (() => { try { return sessionStorage.getItem('aushadhiyog_pending_buyer_request') || null; } catch (_) { return null; } })();
   let allocatedRecordNumber = (() => { try { return sessionStorage.getItem('aushadhiyog_registered_buyer_number') || null; } catch (_) { return null; } })();
   let previewUrl = null;
+  let previewPdfDocument = null;
+  let previewPageNumber = 1;
+  let previewRenderTask = null;
   const storageGet = (key) => { try { return localStorage.getItem(key); } catch (error) { return null; } };
   const storageSet = (key, value) => { try { localStorage.setItem(key, value); } catch (error) { /* Storage is optional. */ } };
   const VALUE_TEXT = {
@@ -433,24 +436,58 @@
   form.addEventListener('change', onFormChange);
 
   async function renderPdfBlob(record) {
-    if (typeof window.html2pdf !== 'function') throw new Error('PDF renderer did not load. Please reload and try again.');
+    if (typeof window.html2canvas !== 'function' || typeof window.jspdf?.jsPDF !== 'function') {
+      throw new Error('PDF tools did not load. Please reload and try again.');
+    }
     makePrintRecord(record);
     const source = document.createElement('div');
-    source.className = 'print-record';
-    source.style.cssText = 'display:block!important;position:fixed;left:-10000px;top:0;width:780px;background:#fff;padding:36px;z-index:-1';
+    source.className = 'pdf-print-source';
+    source.id = 'buyerPdfRenderSource';
+    source.style.cssText = 'display:block!important;position:fixed;left:0;top:0;width:780px;background:#fff;padding:36px;z-index:99998';
     source.innerHTML = document.getElementById('printRecordContent').innerHTML;
+    document.body.dataset.pdfStatus = language === 'hi' ? 'PDF पूर्वावलोकन तैयार हो रहा है…' : 'Preparing PDF preview…';
+    document.body.classList.add('pdf-generating');
     document.body.appendChild(source);
     try {
       if (document.fonts?.ready) await document.fonts.ready;
-      return await window.html2pdf().set({
-        margin: [10, 10, 10, 10],
-        filename: 'buyer-interest-record.pdf',
-        image: { type: 'jpeg', quality: 0.94 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] }
-      }).from(source).outputPdf('blob');
-    } finally { source.remove(); }
+      const rendered = await window.html2canvas(source, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: Math.max(window.innerWidth, source.scrollWidth),
+        windowHeight: Math.max(window.innerHeight, source.scrollHeight)
+      });
+      if (!rendered.width || !rendered.height) throw new Error('The PDF page could not be rendered. Please try again.');
+
+      const marginMm = 10;
+      const printableWidthMm = 190;
+      const printableHeightMm = 277;
+      const pixelsPerMm = rendered.width / printableWidthMm;
+      const segmentHeightPx = Math.max(1, Math.floor(printableHeightMm * pixelsPerMm));
+      const pdf = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+      pdf.setProperties({ title: 'Buyer Interest & Engagement Record', subject: 'Aushadhiyog buyer record' });
+
+      for (let top = 0, pageIndex = 0; top < rendered.height; top += segmentHeightPx, pageIndex += 1) {
+        if (pageIndex > 0) pdf.addPage();
+        const pageHeightPx = Math.min(segmentHeightPx, rendered.height - top);
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = rendered.width;
+        pageCanvas.height = pageHeightPx;
+        pageCanvas.getContext('2d', { alpha: false }).drawImage(
+          rendered, 0, top, rendered.width, pageHeightPx, 0, 0, rendered.width, pageHeightPx
+        );
+        const pageHeightMm = pageHeightPx / pixelsPerMm;
+        pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', marginMm, marginMm, printableWidthMm, pageHeightMm, undefined, 'FAST');
+      }
+      return pdf.output('blob');
+    } finally {
+      source.remove();
+      document.body.classList.remove('pdf-generating');
+      delete document.body.dataset.pdfStatus;
+    }
   }
 
   async function postSubmission(body) {
@@ -464,18 +501,95 @@
     return result;
   }
 
+  async function renderPreviewPage() {
+    if (!previewPdfDocument) return;
+    if (previewRenderTask) {
+      try { previewRenderTask.cancel(); } catch (_) { /* A finished render needs no cancellation. */ }
+    }
+    const page = await previewPdfDocument.getPage(previewPageNumber);
+    const canvas = document.getElementById('pdfPreviewCanvas');
+    const viewportBox = document.getElementById('pdfPreviewViewport');
+    const baseViewport = page.getViewport({ scale: 1 });
+    const displayWidth = Math.max(1, Math.min(420, viewportBox.clientWidth - 24));
+    const viewport = page.getViewport({ scale: displayWidth / baseViewport.width });
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.ceil(viewport.width * pixelRatio);
+    canvas.height = Math.ceil(viewport.height * pixelRatio);
+    canvas.style.width = `${viewport.width}px`;
+    canvas.style.height = `${viewport.height}px`;
+    const context = canvas.getContext('2d', { alpha: false });
+    previewRenderTask = page.render({
+      canvasContext: context,
+      viewport,
+      transform: pixelRatio === 1 ? null : [pixelRatio, 0, 0, pixelRatio, 0, 0],
+      background: '#ffffff'
+    });
+    try {
+      await previewRenderTask.promise;
+    } finally {
+      previewRenderTask = null;
+    }
+    document.getElementById('previewPageLabel').textContent = language === 'hi'
+      ? `पृष्ठ ${previewPageNumber} / ${previewPdfDocument.numPages}`
+      : `Page ${previewPageNumber} of ${previewPdfDocument.numPages}`;
+    document.getElementById('previewPrev').disabled = previewPageNumber <= 1;
+    document.getElementById('previewNext').disabled = previewPageNumber >= previewPdfDocument.numPages;
+  }
+
   async function showPreview() {
     const loading = document.getElementById('previewLoading');
-    const frame = document.getElementById('pdfPreview');
+    const shell = document.getElementById('pdfPreviewShell');
+    const canvas = document.getElementById('pdfPreviewCanvas');
+    const fallback = document.getElementById('pdfPreviewFallback');
     loading.hidden = false;
-    frame.hidden = true;
+    shell.hidden = true;
+    canvas.hidden = false;
+    fallback.hidden = true;
+    if (previewPdfDocument) {
+      try { await previewPdfDocument.destroy(); } catch (_) { /* Ignore stale preview cleanup errors. */ }
+      previewPdfDocument = null;
+    }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const blob = await renderPdfBlob(collectRecord());
     previewUrl = URL.createObjectURL(blob);
-    frame.src = previewUrl;
-    frame.hidden = false;
-    loading.hidden = true;
+    document.getElementById('downloadPreview').href = previewUrl;
+    shell.hidden = false;
+    previewPageNumber = 1;
+    try {
+      if (!window.pdfjsLib) throw new Error('PDF.js was unavailable');
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      previewPdfDocument = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+      await renderPreviewPage();
+      document.getElementById('pdfPreviewViewport').hidden = false;
+      document.querySelector('.pdf-preview-toolbar').hidden = previewPdfDocument.numPages <= 1;
+    } catch (error) {
+      console.warn('Could not render the inline PDF page; using browser preview instead.', error);
+      canvas.hidden = true;
+      document.getElementById('pdfPreviewViewport').hidden = true;
+      document.querySelector('.pdf-preview-toolbar').hidden = true;
+      fallback.src = `${previewUrl}#toolbar=0&navpanes=0&view=FitH`;
+      fallback.hidden = false;
+    } finally {
+      loading.hidden = true;
+    }
   }
+
+  document.getElementById('previewPrev').addEventListener('click', async () => {
+    if (previewPageNumber <= 1) return;
+    previewPageNumber -= 1;
+    try { await renderPreviewPage(); } catch (error) { console.error('Could not render PDF preview page', error); }
+  });
+  document.getElementById('previewNext').addEventListener('click', async () => {
+    if (!previewPdfDocument || previewPageNumber >= previewPdfDocument.numPages) return;
+    previewPageNumber += 1;
+    try { await renderPreviewPage(); } catch (error) { console.error('Could not render PDF preview page', error); }
+  });
+  let previewResizeTimer;
+  window.addEventListener('resize', () => {
+    if (!previewPdfDocument || document.getElementById('pdfPreviewShell').hidden) return;
+    clearTimeout(previewResizeTimer);
+    previewResizeTimer = setTimeout(() => renderPreviewPage().catch((error) => console.error('Could not resize PDF preview', error)), 120);
+  });
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -537,6 +651,14 @@
     }
     document.getElementById('recordReady').hidden = true;
     document.getElementById('submitBuyer').disabled = false;
+    if (previewPdfDocument) {
+      try { previewPdfDocument.destroy(); } catch (_) { /* Ignore stale preview cleanup errors. */ }
+      previewPdfDocument = null;
+    }
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
     currentStep = 1;
     updateStepUI();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });

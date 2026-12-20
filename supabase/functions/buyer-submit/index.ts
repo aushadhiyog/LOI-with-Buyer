@@ -72,8 +72,16 @@ Deno.serve(async (req: Request) => {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || !Array.isArray(result) || !result[0]) {
-        console.error("Registration RPC failed", response.status);
-        return json({ error: "Could not register buyer" }, 500);
+        const rpcError = result && typeof result === "object" && !Array.isArray(result)
+          ? result as Record<string, unknown> : null;
+        const databaseCode = typeof rpcError?.code === "string" ? rpcError.code : "unknown";
+        console.error("Registration RPC failed", { status: response.status, code: databaseCode });
+        const message = response.status === 404 || databaseCode === "PGRST202"
+          ? "Buyer registration database is not set up. Apply the latest Supabase SQL migrations, then retry."
+          : response.status === 401 || response.status === 403
+            ? "Buyer registration service could not access the database. Check the Supabase service-role configuration."
+            : "Could not register buyer. Check the latest Supabase migrations and buyer-submit function logs.";
+        return json({ error: message }, 500);
       }
       return json({ registered: true, ...result[0] });
     }

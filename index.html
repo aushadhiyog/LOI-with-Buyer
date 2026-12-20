@@ -156,7 +156,16 @@
       <section id="recordReady" class="record-ready" hidden aria-live="polite">
         <div><h3 data-hi="जमा करने से पहले PDF पूर्वावलोकन" data-en="PDF preview before submission">PDF preview before submission</h3><p data-hi="पूर्वावलोकन में अभिलेख संख्या नहीं दिखाई जाती। यह संख्या सफलतापूर्वक जमा होने पर ही आवंटित होगी।" data-en="The preview does not show a record number. One is assigned only when you submit successfully.">The preview does not show a record number. One is assigned only when you submit successfully.</p></div>
         <div id="previewLoading" class="preview-loading" role="status" data-hi="PDF पूर्वावलोकन तैयार हो रहा है…" data-en="Preparing PDF preview…">Preparing PDF preview…</div>
-        <iframe id="pdfPreview" class="pdf-preview" title="Buyer record PDF preview" hidden></iframe>
+        <div id="pdfPreviewShell" class="pdf-preview-shell" hidden>
+          <div class="pdf-preview-toolbar">
+            <button type="button" id="previewPrev" class="preview-page-button" aria-label="Previous page" disabled><span data-hi="पिछला" data-en="Previous">Previous</span></button>
+            <span id="previewPageLabel" class="preview-page-label" aria-live="polite">Page 1 of 1</span>
+            <button type="button" id="previewNext" class="preview-page-button" aria-label="Next page" disabled><span data-hi="अगला" data-en="Next">Next</span></button>
+          </div>
+          <div id="pdfPreviewViewport" class="pdf-preview-viewport"><canvas id="pdfPreviewCanvas" aria-label="PDF page preview"></canvas></div>
+          <iframe id="pdfPreviewFallback" class="pdf-preview-fallback" title="Buyer record PDF preview" hidden></iframe>
+          <a id="downloadPreview" class="preview-download" href="#" download="buyer-interest-record.pdf" data-hi="PDF डाउनलोड करें" data-en="Download PDF">Download PDF</a>
+        </div>
         <div class="ready-actions"><button type="button" class="button button-primary" id="submitBuyer"><span data-hi="जमा करें और Telegram पर भेजें" data-en="Submit &amp; send to Telegram">Submit &amp; send to Telegram</span></button><button type="button" class="button button-outline" id="editRecord" data-hi="फॉर्म में वापस जाएं" data-en="Back to form">Back to form</button></div>
       </section>
     </section>
@@ -205,7 +214,9 @@
 </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="printRecordContent" class="print-record" aria-hidden="true"></div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script defer src="js/brochure.js"></script>
 </body>
 </html>
