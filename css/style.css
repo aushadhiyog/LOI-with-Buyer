@@ -2,8 +2,8 @@
 // CONFIGURATION
 // ==========================================
 const CONFIG = {
-    telegramBotToken: '8596686665:AAHwdJoL70SUHNZMDNi1lwRocCAEYigJwuU',
-    telegramChatId: '-1003880115435'
+    telegramBotToken: '', // configure as TELEGRAM_BOT_TOKEN in Supabase Edge Function secrets
+    telegramChatId: '' // configure as TELEGRAM_CHAT_ID in Supabase Edge Function secrets
 };
 
 // ==========================================

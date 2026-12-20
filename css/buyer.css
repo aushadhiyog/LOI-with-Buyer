@@ -85,3 +85,10 @@ main{max-width:1080px;padding:14px 26px 42px}
 .product-table th.has-error{color:var(--danger)}
 .product-table th.has-error::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 1px 5px;border-radius:50%;background:var(--danger);vertical-align:middle}
 .product-row.has-error td{border-bottom-color:#efd5d2}
+
+.record-ready .pdf-preview{display:block;width:100%;height:min(72vh,820px);min-height:480px;border:1px solid #d7e2d9;border-radius:14px;background:#f8faf8;box-shadow:0 12px 32px rgba(21,63,50,.08)}
+.preview-loading{min-height:120px;display:grid;place-items:center;color:#52675b;font-weight:600}
+.ready-actions button:disabled{opacity:.65;cursor:wait}
+@media(max-width:640px){.record-ready .pdf-preview{height:65vh;min-height:420px}}
+
+#previewLoading[hidden],#pdfPreview[hidden]{display:none!important}

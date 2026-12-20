@@ -46,13 +46,9 @@ web3formsKey: 'YOUR_ACCESS_KEY_HERE',
 - [ ] Bot Token copy kiya
 - [ ] Apne bot ko message bheja
 - [ ] Chat ID nikala (method 1 ya 2 use karke)
-- [ ] `js/app.js` me lines 14-15 update kiye
+- [ ] Supabase Dashboard me Edge Function secrets add kiye
 
-**Values to fill:**
-```javascript
-telegramBotToken: 'YOUR_BOT_TOKEN_HERE',
-telegramChatId: 'YOUR_CHAT_ID_HERE',
-```
+**Set these in Supabase Edge Function Secrets, not in website source code:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 
 **Chat ID kaise nikale:**
 
@@ -69,7 +65,13 @@ Method 2 (API):
 
 ---
 
-### 4️⃣ GitHub Repository Setup (5 minutes)
+### 4️⃣ Supabase Submission Setup
+- [ ] Supabase project is connected and the `buyer-submit` Edge Function is deployed
+- [ ] In Supabase Dashboard → Edge Functions → Secrets, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
+- [ ] Never put the Telegram bot token in frontend JavaScript or commit it to GitHub
+- [ ] Rotate the old bot token with @BotFather if it has ever been committed publicly
+
+### 5️⃣ GitHub Repository Setup (5 minutes)
 - [ ] GitHub par login kiya
 - [ ] New repository banaya (name: `aushadi-portal`)
 - [ ] Repository public set kiya
@@ -83,7 +85,7 @@ Method 2 (API):
 
 ---
 
-### 5️⃣ GitHub Pages Deploy (2 minutes)
+### 6️⃣ GitHub Pages Deploy (2 minutes)
 - [ ] Repository Settings me gaya
 - [ ] Pages section khola
 - [ ] Source: `Deploy from a branch` select kiya

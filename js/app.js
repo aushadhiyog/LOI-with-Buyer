@@ -6,6 +6,13 @@
   const TOTAL_STEPS = 5;
   const DRAFT_KEY = 'aushadhiyog_buyer_interest_draft_v1';
   const LANG_KEY = 'aushadhiyog_buyer_language';
+  const SUPABASE_URL = 'https://wopegverenacfsrxyvoe.supabase.co';
+  const SUPABASE_PUBLIC_KEY = 'sb_publishable_NJqbTz6P9UVhhIAE4k0fRw_zAmkxJ8b';
+  const SUPABASE_ANON_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcGVndmVyZW5hY2Zzcnh5dm9lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3NDk4OTIsImV4cCI6MjExMzMyNTg5Mn0.XFd-5BJr4LmRX_ebAP1ie7c__Hhft114MTzKf_wRWq8';
+  const SUBMIT_ENDPOINT = `${SUPABASE_URL}/functions/v1/buyer-submit`;
+  let pendingRequestKey = (() => { try { return sessionStorage.getItem('aushadhiyog_pending_buyer_request') || null; } catch (_) { return null; } })();
+  let allocatedRecordNumber = (() => { try { return sessionStorage.getItem('aushadhiyog_registered_buyer_number') || null; } catch (_) { return null; } })();
+  let previewUrl = null;
   const storageGet = (key) => { try { return localStorage.getItem(key); } catch (error) { return null; } };
   const storageSet = (key, value) => { try { localStorage.setItem(key, value); } catch (error) { /* Storage is optional. */ } };
   const VALUE_TEXT = {
@@ -303,7 +310,7 @@
   function collectRecord() {
     const data = {};
     new FormData(form).forEach((value, key) => {
-      if (key === 'productName' || key === 'productForm' || key === 'productQuantity' || key === 'productFrequency') return;
+      if (key === 'productName' || key === 'productForm' || key === 'productQuantity' || key === 'productFrequency' || key === 'website') return;
       if (key === 'acknowledged') { data.acknowledged = value === 'on'; return; }
       if (key === 'channel' || key === 'category' || key === 'response' || key === 'nextAction') {
         if (!data[key]) data[key] = [];
@@ -333,15 +340,13 @@
   function printableValue(value) { return escapeHTML(value || '—').replace(/\n/g, '<br>'); }
 
   function makePrintRecord(data) {
-    const labels = language === 'hi' ? {
+    const labels = {
       header: 'AUSHADHIYOG PVT. LTD.', subtitle: 'व्यावसायिक संपर्क एवं खरीदार रुचि अभिलेख', buyer: 'खरीदार / संस्था का विवरण', products: 'उत्पाद एवं संभावित मांग', product: 'उत्पाद', form: 'स्वरूप', quantity: 'संभावित मात्रा', frequency: 'खरीद आवृत्ति', quality: 'गुणवत्ता / तकनीकी विनिर्देश', interest: 'खरीदार रुचि एवं वर्तमान स्थिति', response: 'प्रतिक्रिया', status: 'वर्तमान स्थिति', notes: 'संक्षिप्त टिप्पणी', follow: 'आगामी कार्रवाई (Follow-up)', action: 'अगला कदम', date: 'अगली संपर्क तिथि', rep: 'जिम्मेदार प्रतिनिधि', declaration: 'घोषणा एवं पुष्टि', noPo: 'यह अभिलेख केवल व्यावसायिक बातचीत एवं प्रारंभिक रुचि के लिए है; यह खरीद आदेश या निश्चित प्रतिबद्धता नहीं है।', buyerRep: 'खरीदार प्रतिनिधि', companyRep: 'कंपनी प्रतिनिधि (Aushadhiyog)', contact: 'संपर्क व्यक्ति', company: 'संस्था / कंपनी', city: 'स्थान / शहर', category: 'श्रेणी', phone: 'मोबाइल', email: 'ईमेल', designation: 'पदनाम', record: 'अभिलेख संख्या', channel: 'संपर्क माध्यम', dateLabel: 'तिथि', signature: 'हस्ताक्षर', disclaimer: 'प्रारंभिक रुचि का अभिलेख—यह खरीद आदेश नहीं है।'
-    } : {
-      header: 'AUSHADHIYOG PVT. LTD.', subtitle: 'Business Engagement & Buyer Interest Record', buyer: 'Buyer / organisation details', products: 'Products & potential demand', product: 'Product', form: 'Form', quantity: 'Estimated quantity', frequency: 'Purchase frequency', quality: 'Quality / technical specifications', interest: 'Buyer interest & current status', response: 'Response', status: 'Current status', notes: 'Brief notes', follow: 'Next steps (follow-up)', action: 'Next action', date: 'Next contact date', rep: 'Responsible representative', declaration: 'Declaration & sign-off', noPo: 'This record is only for noting a business conversation and preliminary interest; it is not a purchase order or binding commitment.', buyerRep: 'Buyer representative', companyRep: 'Company representative (Aushadhiyog)', contact: 'Contact person', company: 'Organisation / company', city: 'Location / city', category: 'Category', phone: 'Mobile', email: 'Email', designation: 'Designation', record: 'Record number', channel: 'Contact channel', dateLabel: 'Record date', signature: 'Typed acknowledgement', disclaimer: 'Preliminary interest record—not a purchase order.'
     };
     const rows = data.products.map((item, index) => `<tr><td>${index + 1}</td><td>${printableValue(item.name)}</td><td>${printableValue(oneValue('form', item.form))}</td><td>${printableValue(item.estimatedQuantity)}</td><td>${printableValue(oneValue('frequency', item.purchaseFrequency))}</td></tr>`).join('');
     document.getElementById('printRecordContent').innerHTML = `
       <div class="print-head"><h1>${labels.header}</h1><p>${labels.subtitle}</p><p>aushadhiyog@gmail.com · +91 70040 70520</p></div>
-      <div class="print-meta"><div><b>${labels.dateLabel}:</b> ${printableValue(data.recordDate)}</div><div><b>${labels.record}:</b> ${escapeHTML(data.recordId || '')}</div><div><b>${labels.channel}:</b> ${printableValue(translateValues('channel', data.channel))}</div></div>
+      <div class="print-meta"><div><b>${labels.dateLabel}:</b> ${printableValue(data.recordDate)}</div>${data.recordId ? `<div><b>${labels.record}:</b> ${escapeHTML(data.recordId)}</div>` : ''}<div><b>${labels.channel}:</b> ${printableValue(translateValues('channel', data.channel))}</div></div>
       <h2 class="print-title">1. ${labels.buyer}</h2><div class="print-meta"><div><b>${labels.company}:</b> ${printableValue(data.buyerName)}</div><div><b>${labels.city}:</b> ${printableValue(data.location)}</div><div><b>${labels.category}:</b> ${printableValue(translateValues('category', data.category))}${data.otherCategory ? ` · ${printableValue(data.otherCategory)}` : ''}</div><div><b>${labels.contact}:</b> ${printableValue(data.contactPerson)}${data.designation ? ` · ${printableValue(data.designation)}` : ''}</div><div><b>${labels.phone}:</b> ${printableValue(data.phone)}</div><div><b>${labels.email}:</b> ${printableValue(data.email)}</div></div>
       <h2 class="print-title">2. ${labels.products}</h2><table><thead><tr><th>#</th><th>${labels.product}</th><th>${labels.form}</th><th>${labels.quantity}</th><th>${labels.frequency}</th></tr></thead><tbody>${rows}</tbody></table><p><b>${labels.quality}:</b> ${printableValue(data.qualityRequirements)}</p>
       <h2 class="print-title">3. ${labels.interest}</h2><p><b>${labels.response}:</b> ${printableValue(translateValues('response', data.response))}</p><p><b>${labels.status}:</b> ${printableValue(oneValue('status', data.status))}</p><p><b>${labels.notes}:</b> ${printableValue(data.notes)}</p>
@@ -378,8 +383,6 @@
           else if (typeof value === 'string') field.value = value;
         });
       });
-      const recordNumber = document.getElementById('recordId');
-      if (/^AUS-BIR-\d{4}-[A-Z0-9]{6}$/.test(recordNumber.value)) recordNumber.value = '';
       const recordDate = document.getElementById('recordDate');
       if (/^\d{4}-\d{2}-\d{2}$/.test(recordDate.value)) recordDate.value = formatRecordDate(recordDate.value);
       if (Array.isArray(saved.products) && saved.products.length) {
@@ -422,14 +425,59 @@
   const onFormChange = (event) => {
     const section = event.target.closest('.form-step');
     if (section) interactedSteps.add(Number(section.dataset.step));
-    else if (['recordDate', 'recordId', 'channel'].includes(event.target.name)) interactedSteps.add(1);
+    else if (['recordDate', 'channel'].includes(event.target.name)) interactedSteps.add(1);
     updateStepUI();
     persistDraft();
   };
   form.addEventListener('input', onFormChange);
   form.addEventListener('change', onFormChange);
 
-  form.addEventListener('submit', (event) => {
+  async function renderPdfBlob(record) {
+    if (typeof window.html2pdf !== 'function') throw new Error('PDF renderer did not load. Please reload and try again.');
+    makePrintRecord(record);
+    const source = document.createElement('div');
+    source.className = 'print-record';
+    source.style.cssText = 'display:block!important;position:fixed;left:-10000px;top:0;width:780px;background:#fff;padding:36px;z-index:-1';
+    source.innerHTML = document.getElementById('printRecordContent').innerHTML;
+    document.body.appendChild(source);
+    try {
+      if (document.fonts?.ready) await document.fonts.ready;
+      return await window.html2pdf().set({
+        margin: [10, 10, 10, 10],
+        filename: 'buyer-interest-record.pdf',
+        image: { type: 'jpeg', quality: 0.94 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+      }).from(source).outputPdf('blob');
+    } finally { source.remove(); }
+  }
+
+  async function postSubmission(body) {
+    const response = await fetch(SUBMIT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLIC_KEY, Authorization: `Bearer ${SUPABASE_ANON_JWT}` },
+      body: JSON.stringify({ ...body, website: form.elements.website?.value || '' })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) { const error = new Error(result.error || `Submission failed (${response.status})`); error.data = result; throw error; }
+    return result;
+  }
+
+  async function showPreview() {
+    const loading = document.getElementById('previewLoading');
+    const frame = document.getElementById('pdfPreview');
+    loading.hidden = false;
+    frame.hidden = true;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const blob = await renderPdfBlob(collectRecord());
+    previewUrl = URL.createObjectURL(blob);
+    frame.src = previewUrl;
+    frame.hidden = false;
+    loading.hidden = true;
+  }
+
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     for (let step = 1; step <= TOTAL_STEPS; step++) reviewedSteps.add(step);
     for (let step = 1; step <= TOTAL_STEPS; step++) {
@@ -441,32 +489,54 @@
       }
     }
     persistDraft();
+    pendingRequestKey = pendingRequestKey || crypto.randomUUID();
+    try { sessionStorage.setItem('aushadhiyog_pending_buyer_request', pendingRequestKey); } catch (_) { /* optional */ }
     document.getElementById('recordReady').hidden = false;
-    showToast(TEXT[language].generic);
+    try { await showPreview(); }
+    catch (error) { document.getElementById('submitBuyer').disabled = true; showToast(error.message, true); }
     document.getElementById('recordReady').scrollIntoView({ behavior: 'smooth', block: 'center' });
   });
 
-  document.getElementById('downloadRecord').addEventListener('click', () => {
-    const record = collectRecord();
-    const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${record.recordId || 'buyer-interest-record'}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    showToast(TEXT[language].saved);
-  });
-  document.getElementById('printButton').addEventListener('click', () => {
-    makePrintRecord(collectRecord());
-    document.body.classList.add('printing');
-    window.print();
-    setTimeout(() => document.body.classList.remove('printing'), 800);
+  document.getElementById('submitBuyer').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    if (!pendingRequestKey) pendingRequestKey = crypto.randomUUID();
+    button.disabled = true;
+    const label = button.querySelector('span');
+    const original = label.textContent;
+    label.textContent = language === 'hi' ? 'जमा किया जा रहा है…' : 'Submitting…';
+    try {
+      const baseRecord = collectRecord();
+      const registered = await postSubmission({ action: 'register', requestKey: pendingRequestKey, payload: baseRecord });
+      const record = { ...baseRecord, recordId: registered.record_number };
+      const pdfBlob = await renderPdfBlob(record);
+      const bytes = new Uint8Array(await pdfBlob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      await postSubmission({ action: 'send_pdf', requestKey: pendingRequestKey, recordNumber: registered.record_number, pdfBase64: btoa(binary) });
+      try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* optional */ }
+      label.textContent = language === 'hi' ? 'जमा हो गया: ' + registered.record_number : 'Submitted: ' + registered.record_number;
+      showToast(language === 'hi' ? `अभिलेख ${registered.record_number} सफलतापूर्वक Telegram पर भेजा गया।` : `Record ${registered.record_number} was sent to Telegram.`);
+      pendingRequestKey = null;
+      allocatedRecordNumber = null;
+      try { sessionStorage.removeItem('aushadhiyog_pending_buyer_request'); sessionStorage.removeItem('aushadhiyog_registered_buyer_number'); } catch (_) { /* optional */ }
+    } catch (error) {
+      if (error.data?.registered && error.data.recordNumber) {
+        allocatedRecordNumber = error.data.recordNumber;
+        try { sessionStorage.setItem('aushadhiyog_registered_buyer_number', allocatedRecordNumber); } catch (_) { /* optional */ }
+        error.message = `${error.message} (${language === 'hi' ? 'अभिलेख' : 'record'} ${allocatedRecordNumber})`;
+      }
+      showToast(error.message, true);
+      label.textContent = original;
+      button.disabled = false;
+    }
   });
   document.getElementById('editRecord').addEventListener('click', () => {
+    if (allocatedRecordNumber) {
+      showToast(language === 'hi' ? `अभिलेख ${allocatedRecordNumber} जमा हो चुका है। Telegram भेजने के लिए इसी विवरण के साथ फिर प्रयास करें।` : `Record ${allocatedRecordNumber} is already registered. Retry Telegram delivery with the same details.`, true);
+      return;
+    }
     document.getElementById('recordReady').hidden = true;
+    document.getElementById('submitBuyer').disabled = false;
     currentStep = 1;
     updateStepUI();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
