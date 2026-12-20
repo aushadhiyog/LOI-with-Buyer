@@ -43,11 +43,28 @@
   let language = storageGet(LANG_KEY) || 'en';
   if (language !== 'hi' && language !== 'en') language = 'en';
   let currentStep = 1;
+  const reviewedSteps = new Set();
+  const interactedSteps = new Set();
   let toastTimer;
 
   const dateToday = () => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+  const formatRecordDate = (isoDate) => {
+    const match = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+  };
+  const parseRecordDate = (value) => {
+    const match = String(value || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!match) return '';
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year = Number(match[3]);
+    if (year < 1000) return '';
+    const parsed = new Date(year, month - 1, day);
+    if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return '';
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   };
   function applyLanguage(nextLanguage) {
     language = nextLanguage === 'hi' ? 'hi' : 'en';
@@ -59,7 +76,18 @@
       if (!node.hasAttribute('data-en-placeholder')) node.setAttribute('data-en-placeholder', node.getAttribute('placeholder') || '');
     });
     document.querySelectorAll('[data-hi][data-en]').forEach((node) => {
-      node.textContent = node.getAttribute(`data-${language}`);
+      const translated = node.getAttribute(`data-${language}`);
+      const textNodes = [...node.childNodes].filter((child) => child.nodeType === Node.TEXT_NODE);
+      const textNode = textNodes.find((child) => child.textContent.trim());
+      if (textNode && node.children.length) {
+        textNode.textContent = `${translated} `;
+        textNodes.filter((child) => child !== textNode).forEach((child) => { child.textContent = ''; });
+      } else if (textNode) {
+        textNode.textContent = translated;
+        textNodes.filter((child) => child !== textNode).forEach((child) => { child.textContent = ''; });
+      } else {
+        node.textContent = translated;
+      }
     });
     document.querySelectorAll('[data-hi-placeholder],[data-en-placeholder]').forEach((node) => {
       const placeholder = node.getAttribute(`data-${language}-placeholder`);
@@ -110,6 +138,7 @@
     row.querySelector('[name="productQuantity"]').value = values.quantity || '';
     row.querySelector('[name="productFrequency"]').value = values.frequency || '';
     row.querySelector('.remove-product').addEventListener('click', () => {
+      interactedSteps.add(2);
       if (tbody.children.length <= 1) {
         showToast(TEXT[language].oneProduct, true);
         return;
@@ -157,11 +186,12 @@
       const number = Number(tab.dataset.stepTarget);
       const active = number === currentStep;
       const complete = isStepComplete(number);
+      const reviewed = reviewedSteps.has(number);
       tab.classList.toggle('active', active);
-      tab.classList.toggle('done', complete);
-      tab.classList.toggle('incomplete', !complete);
+      tab.classList.toggle('done', reviewed && complete);
+      tab.classList.toggle('incomplete', reviewed && !complete);
       tab.disabled = false;
-      tab.setAttribute('aria-invalid', String(!complete));
+      if (reviewed) tab.setAttribute('aria-invalid', String(!complete)); else tab.removeAttribute('aria-invalid');
       if (active) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
     });
     document.getElementById('progressBar').style.width = `${(currentStep / TOTAL_STEPS) * 100}%`;
@@ -183,7 +213,8 @@
     if (step === 1) {
       const phone = section.querySelector('[name="phone"]');
       const digits = phone ? phone.value.replace(/\D/g, '').length : 0;
-      return Boolean(document.getElementById('recordDate').value && value('buyerName') && value('location') && value('contactPerson') && digits >= 10 && digits <= 15 && phone.checkValidity() && form.querySelector('[name="channel"]:checked') && checked('category'));
+      const recordDate = document.getElementById('recordDate');
+      return Boolean(parseRecordDate(recordDate.value) && recordDate.checkValidity() && value('buyerName') && value('location') && value('contactPerson') && digits >= 10 && digits <= 15 && phone.checkValidity() && form.querySelector('[name="channel"]:checked') && checked('category'));
     }
     if (step === 2) {
       const rows = [...document.querySelectorAll('.product-row')];
@@ -244,8 +275,8 @@
     }
     if (step === 1) {
       const recordDate = document.getElementById('recordDate');
-      if (!recordDate.value || !recordDate.checkValidity()) {
-        showToast(TEXT[language].required, true);
+      if (!parseRecordDate(recordDate.value) || !recordDate.checkValidity()) {
+        showToast(recordDate.value ? TEXT[language].invalid : TEXT[language].required, true);
         recordDate.focus();
         return false;
       }
@@ -339,7 +370,7 @@
     };
     const rows = data.products.map((item, index) => `<tr><td>${index + 1}</td><td>${printableValue(item.name)}</td><td>${printableValue(oneValue('form', item.form))}</td><td>${printableValue(item.estimatedQuantity)}</td><td>${printableValue(oneValue('frequency', item.purchaseFrequency))}</td></tr>`).join('');
     document.getElementById('printRecordContent').innerHTML = `
-      <div class="print-head"><h1>${labels.header}</h1><p>${labels.subtitle}</p><p>Sabour, Bhagalpur, Bihar · aushadhiyog@gmail.com · +91 70040 70520</p></div>
+      <div class="print-head"><h1>${labels.header}</h1><p>${labels.subtitle}</p><p>aushadhiyog@gmail.com · +91 70040 70520</p></div>
       <div class="print-meta"><div><b>${labels.dateLabel}:</b> ${printableValue(data.recordDate)}</div><div><b>${labels.record}:</b> ${escapeHTML(data.recordId || '')}</div><div><b>${labels.channel}:</b> ${printableValue(translateValues('channel', data.channel))}</div></div>
       <h2 class="print-title">1. ${labels.buyer}</h2><div class="print-meta"><div><b>${labels.company}:</b> ${printableValue(data.buyerName)}</div><div><b>${labels.city}:</b> ${printableValue(data.location)}</div><div><b>${labels.category}:</b> ${printableValue(translateValues('category', data.category))}${data.otherCategory ? ` · ${printableValue(data.otherCategory)}` : ''}</div><div><b>${labels.contact}:</b> ${printableValue(data.contactPerson)}${data.designation ? ` · ${printableValue(data.designation)}` : ''}</div><div><b>${labels.phone}:</b> ${printableValue(data.phone)}</div><div><b>${labels.email}:</b> ${printableValue(data.email)}</div></div>
       <h2 class="print-title">2. ${labels.products}</h2><table><thead><tr><th>#</th><th>${labels.product}</th><th>${labels.form}</th><th>${labels.quantity}</th><th>${labels.frequency}</th></tr></thead><tbody>${rows}</tbody></table><p><b>${labels.quality}:</b> ${printableValue(data.qualityRequirements)}</p>
@@ -379,6 +410,8 @@
       });
       const recordNumber = document.getElementById('recordId');
       if (/^AUS-BIR-\d{4}-[A-Z0-9]{6}$/.test(recordNumber.value)) recordNumber.value = '';
+      const recordDate = document.getElementById('recordDate');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(recordDate.value)) recordDate.value = formatRecordDate(recordDate.value);
       if (Array.isArray(saved.products) && saved.products.length) {
         document.getElementById('productRows').replaceChildren();
         saved.products.slice(0, 6).forEach((item) => addProductRow(item));
@@ -408,35 +441,47 @@
   brochureBackdrop.addEventListener('click', closeBrochure);
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && brochureModal.classList.contains('open')) closeBrochure(); });
   document.getElementById('addProduct').addEventListener('click', () => {
+    interactedSteps.add(2);
     addProductRow();
     updateStepUI();
     persistDraft();
     document.querySelector('.product-row:last-child [name="productName"]').focus();
   });
   document.getElementById('nextStep').addEventListener('click', () => {
+    if (interactedSteps.has(currentStep)) reviewedSteps.add(currentStep);
     currentStep = Math.min(TOTAL_STEPS, currentStep + 1);
     updateStepUI();
     persistDraft();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.getElementById('prevStep').addEventListener('click', () => {
+    if (interactedSteps.has(currentStep)) reviewedSteps.add(currentStep);
     currentStep = Math.max(1, currentStep - 1);
     updateStepUI();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.querySelectorAll('.step-tab').forEach((tab) => tab.addEventListener('click', () => {
-    currentStep = Number(tab.dataset.stepTarget);
+    const target = Number(tab.dataset.stepTarget);
+    if (target !== currentStep && interactedSteps.has(currentStep)) reviewedSteps.add(currentStep);
+    currentStep = target;
     updateStepUI();
     persistDraft();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
-  const onFormChange = () => { updateStepUI(); persistDraft(); };
+  const onFormChange = (event) => {
+    const section = event.target.closest('.form-step');
+    if (section) interactedSteps.add(Number(section.dataset.step));
+    else if (['recordDate', 'recordId', 'channel'].includes(event.target.name)) interactedSteps.add(1);
+    updateStepUI();
+    persistDraft();
+  };
   form.addEventListener('input', onFormChange);
   form.addEventListener('change', onFormChange);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     for (let step = 1; step <= TOTAL_STEPS; step++) {
+      reviewedSteps.add(step);
       currentStep = step;
       updateStepUI();
       if (!validateStep(step)) {
@@ -476,7 +521,7 @@
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
-  document.getElementById('recordDate').value = dateToday();
+  document.getElementById('recordDate').value = formatRecordDate(dateToday());
   addProductRow();
   restoreDraft();
   updateStepUI();
