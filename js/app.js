@@ -1,1169 +1,446 @@
-// ==========================================
-// CONFIGURATION
-// ==========================================
-const CONFIG = {
-    // ⬇️ APNA SUPABASE URL AUR KEY YAHAN DALO
-    supabaseUrl: 'https://yswvzollytzwfrzqodbp.supabase.co',
-    supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inlzd3Z6b2xseXR6d2ZyenFvZGJwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNDI5NTAsImV4cCI6MjA5MzcxODk1MH0.f3ub9mzW0RX-KtXEDJcHuvlId03yeYL9NDf1rn67aAQ'
-};
+(() => {
+  'use strict';
 
-// ==========================================
-// FARMER ID GENERATION — via Supabase
-// Format: AUS/**BLOCKNAME**/YEAR/NNNN
-// ==========================================
-async function generateFarmerId(blockName) {
-    const year = new Date().getFullYear();
-    const block = (blockName || 'UNKNOWN').trim().toUpperCase();
-
-    try {
-        // 1. Fetch current max counter for this year
-        const fetchRes = await fetch(
-            `${CONFIG.supabaseUrl}/rest/v1/farmer_registrations?year=eq.${year}&order=counter.desc&limit=1`,
-            {
-                headers: {
-                    'apikey': CONFIG.supabaseKey,
-                    'Authorization': `Bearer ${CONFIG.supabaseKey}`,
-                    'Content-Type': 'application/json'
-                }
-            }
-        );
-        const rows = await fetchRes.json();
-        const lastCounter = rows.length > 0 ? (rows[0].counter || 0) : 0;
-        const newCounter = lastCounter + 1;
-
-        // 2. Format: 0001, 0002, ...
-        const paddedCounter = String(newCounter).padStart(4, '0');
-        const farmerId = `AUS/${block}/${year}/${paddedCounter}`;
-
-        // 3. Save to Supabase
-        await fetch(`${CONFIG.supabaseUrl}/rest/v1/farmer_registrations`, {
-            method: 'POST',
-            headers: {
-                'apikey': CONFIG.supabaseKey,
-                'Authorization': `Bearer ${CONFIG.supabaseKey}`,
-                'Content-Type': 'application/json',
-                'Prefer': 'return=minimal'
-            },
-            body: JSON.stringify({ year, counter: newCounter, farmer_id: farmerId })
-        });
-
-        return farmerId;
-    } catch (err) {
-        console.error('Farmer ID generation error:', err);
-        // Fallback: timestamp-based ID if Supabase fails
-        const fallback = `AUS/${block}/${year}/${Date.now().toString().slice(-4)}`;
-        return fallback;
+  const form = document.getElementById('buyerForm');
+  if (!form) return;
+  const TOTAL_STEPS = 5;
+  const DRAFT_KEY = 'aushadhiyog_buyer_interest_draft_v1';
+  const LANG_KEY = 'aushadhiyog_buyer_language';
+  const storageGet = (key) => { try { return localStorage.getItem(key); } catch (error) { return null; } };
+  const storageSet = (key, value) => { try { localStorage.setItem(key, value); } catch (error) { /* Storage is optional. */ } };
+  const VALUE_TEXT = {
+    channel: {
+      'in-person': ['व्यक्तिगत', 'In person'], phone: ['फोन', 'Phone'], online: ['ऑनलाइन', 'Online'], email: ['ईमेल', 'Email']
+    },
+    category: {
+      pharma: ['फार्मा', 'Pharma'], ayurvedic: ['आयुर्वेदिक', 'Ayurvedic'], herbal: ['हर्बल', 'Herbal'], nutraceutical: ['न्यूट्रास्यूटिकल', 'Nutraceutical'], other: ['अन्य', 'Other']
+    },
+    form: {
+      raw: ['कच्चा', 'Raw'], dried: ['सूखा', 'Dried'], graded: ['ग्रेडेड', 'Graded'], powder: ['पाउडर', 'Powder'], oil: ['तेल', 'Oil'], extract: ['एक्सट्रैक्ट', 'Extract'], other: ['अन्य', 'Other']
+    },
+    frequency: {
+      'one-time': ['एक बार', 'One-time'], monthly: ['मासिक', 'Monthly'], quarterly: ['तिमाही', 'Quarterly'], seasonal: ['मौसमी', 'Seasonal'], regular: ['नियमित', 'Regular'], other: ['अन्य', 'Other']
+    },
+    response: {
+      profile: ['प्रोफाइल में रुचि', 'Interested in profile'], sample: ['नमूना / COA रिपोर्ट मांगी', 'Sample / COA report requested'], price: ['मूल्य एवं शर्तों पर चर्चा', 'Discussed price & terms'], regular: ['नियमित खरीद की संभावना', 'Potential for regular purchase']
+    },
+    status: {
+      initial: ['प्रारंभिक संपर्क', 'Initial contact'], positive: ['सकारात्मक', 'Positive'], testing: ['नमूना परीक्षण जारी', 'Sample testing ongoing'], discussion: ['बातचीत जारी', 'Discussion ongoing'], po: ['PO प्राप्त', 'PO received'], 'no-interest': ['फिलहाल रुचि नहीं', 'No current interest']
+    },
+    nextAction: {
+      profile: ['प्रोफाइल / सूची भेजें', 'Send profile / catalogue'], sample: ['नमूना / कोटेशन भेजें', 'Send sample / quotation'], report: ['टेस्ट रिपोर्ट साझा करें', 'Share test report'], meeting: ['अगली बैठक तय करें', 'Schedule next meeting']
     }
-}
-
-// ==========================================
-// AUTO-SAVE TO localStorage
-// ==========================================
-const DRAFT_KEY = 'aushadhiyog_draft';
-
-function saveDraft() {
-    try {
-        const form = document.getElementById('registrationForm');
-        if (!form) return;
-        const data = {};
-        form.querySelectorAll('input:not([type=file]):not([type=checkbox]), select, textarea').forEach(el => {
-            if (el.name) data[el.name] = el.value;
-        });
-        form.querySelectorAll('input[type=checkbox]').forEach(el => {
-            if (el.name) data[el.name] = el.checked;
-        });
-        data['__step'] = currentStep;
-        if (photoDataUrl) data['__photo'] = photoDataUrl;
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
-    } catch(e) {}
-}
-
-function loadDraft() {
-    try {
-        const raw = localStorage.getItem(DRAFT_KEY);
-        if (!raw) return;
-        const data = JSON.parse(raw);
-        const form = document.getElementById('registrationForm');
-        if (!form) return;
-        form.querySelectorAll('input:not([type=file]):not([type=checkbox]), select, textarea').forEach(el => {
-            if (el.name && data[el.name] !== undefined) el.value = data[el.name];
-        });
-        form.querySelectorAll('input[type=checkbox]').forEach(el => {
-            if (el.name && data[el.name] !== undefined) el.checked = data[el.name];
-        });
-        if (data['__photo']) {
-            photoDataUrl = data['__photo'];
-            const preview = document.getElementById('photoPreview');
-            const previewBox = document.getElementById('photoPreviewBox');
-            const uploadArea = document.getElementById('photoUploadArea');
-            if (preview && previewBox && uploadArea) {
-                preview.src = photoDataUrl;
-                previewBox.style.display = 'block';
-                uploadArea.style.display = 'none';
-            }
-        }
-        // Restore district dropdown
-        const stateVal = data['state'];
-        if (stateVal && typeof populateDistricts === 'function') {
-            populateDistricts(stateVal);
-            setTimeout(() => {
-                const distEl = document.querySelector('select[name="district"]');
-                if (distEl && data['district']) distEl.value = data['district'];
-            }, 50);
-        }
-        // Restore SHG name visibility
-        const shgSel = document.querySelector('select[name="shgMember"]');
-        if (shgSel) {
-            const shgGroup = document.getElementById('shgNameGroup');
-            if (shgGroup) shgGroup.style.display = shgSel.value === 'हाँ' ? 'block' : 'none';
-        }
-        // Restore prevExp visibility
-        const prevSel = document.querySelector('select[name="previousMedicinal"]');
-        if (prevSel) {
-            const prevBox = document.getElementById('prevExpDetails');
-            if (prevBox) prevBox.style.display = prevSel.value === 'हाँ' ? 'block' : 'none';
-        }
-        showNotification('📝 Draft restored', 'info');
-    } catch(e) {}
-}
-
-function clearDraft() {
-    try { localStorage.removeItem(DRAFT_KEY); } catch(e) {}
-}
-
-// ==========================================
-// GLOBAL VARIABLES
-// ==========================================
-let currentStep = 1;
-const totalSteps = 4;
-let photoDataUrl = null;
-// Track which steps user has visited — red dot only shows after interaction
-const stepTouched = { 1: false, 2: false, 3: false, 4: false };
-
-// ==========================================
-// INITIALIZATION
-// ==========================================
-document.addEventListener('DOMContentLoaded', function() {
-    initializeForm();
-    initializeCropManagement();
-    initializePhotoUpload();
-    initializeDOBAutoAge();
-    initializePrevExpToggle();
-    initializeTitleCase();
-    initializeInlineValidation();
-
-    const form = document.getElementById('registrationForm');
-    form.addEventListener('change', function() {
-        checkAllStepsDots();
-    });
-    form.addEventListener('input', function() {
-        checkAllStepsDots();
-    });
-});
-
-// ==========================================
-// PHOTO UPLOAD
-// ==========================================
-function initializePhotoUpload() {
-    const area = document.getElementById('photoUploadArea');
-    const input = document.getElementById('photoInput');
-    area.addEventListener('click', () => input.click());
-    input.addEventListener('change', function() {
-        const file = this.files[0];
-        if (!file) return;
-        if (file.size > 500 * 1024) {
-            showNotification('फोटो का आकार 500KB से अधिक नहीं होना चाहिए', 'error');
-            this.value = '';
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            photoDataUrl = e.target.result;
-            document.getElementById('photoPreview').src = photoDataUrl;
-            document.getElementById('photoPreviewBox').style.display = 'block';
-            document.getElementById('photoUploadArea').style.display = 'none';
-            checkAllStepsDots();
-        };
-        reader.readAsDataURL(file);
-    });
-}
-
-function clearPhoto() {
-    photoDataUrl = null;
-    document.getElementById('photoInput').value = '';
-    document.getElementById('photoPreviewBox').style.display = 'none';
-    document.getElementById('photoUploadArea').style.display = 'block';
-    checkAllStepsDots();
-}
-
-// ==========================================
-// DOB → AUTO AGE
-// ==========================================
-function initializeDOBAutoAge() {
-    const dobInput = document.querySelector('input[name="dob"]');
-    const ageInput = document.querySelector('input[name="age"]');
-    if (dobInput && ageInput) {
-        dobInput.addEventListener('change', function() {
-            const dob = new Date(this.value);
-            const today = new Date();
-            let age = today.getFullYear() - dob.getFullYear();
-            const m = today.getMonth() - dob.getMonth();
-            if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
-            ageInput.value = age > 0 ? age : '';
-        });
+  };
+  const TEXT = {
+    hi: {
+      channel: 'कम से कम एक संपर्क माध्यम चुनें।', category: 'कम से कम एक व्यावसायिक श्रेणी चुनें।', product: 'कम से कम एक उत्पाद का नाम भरें।', productComplete: 'हर शुरू की गई उत्पाद पंक्ति में नाम, स्वरूप, मात्रा और खरीद आवृत्ति भरें।', status: 'वर्तमान स्थिति चुनें।', signature: 'दोनों पक्षों के नाम और हस्ताक्षर की पुष्टि भरें।', required: 'कृपया इस चरण के आवश्यक फील्ड पूरे करें।', invalid: 'कृपया सही फॉर्मेट में जानकारी भरें।', saved: 'रिकॉर्ड आपके डिवाइस पर डाउनलोड हो गया।', maxProducts: 'अधिकतम 6 उत्पाद जोड़े जा सकते हैं।', oneProduct: 'कम से कम एक उत्पाद पंक्ति आवश्यक है।', generic: 'रिकॉर्ड तैयार है। इसे डाउनलोड या प्रिंट करें।'
+    },
+    en: {
+      channel: 'Select at least one contact channel.', category: 'Select at least one business category.', product: 'Enter at least one product name.', productComplete: 'For each started product row, enter the name, form, quantity and purchase frequency.', status: 'Select the current status.', signature: 'Enter the names and typed acknowledgement for both representatives.', required: 'Please complete the required fields in this section.', invalid: 'Please enter the information in a valid format.', saved: 'The record has been downloaded to your device.', maxProducts: 'You can add up to 6 products.', oneProduct: 'At least one product row is required.', generic: 'Your record is ready to download or print.'
     }
-}
+  };
 
-// ==========================================
-// PREV EXP TOGGLE
-// ==========================================
-function initializePrevExpToggle() {
-    const sel = document.querySelector('select[name="previousMedicinal"]');
-    if (sel) {
-        sel.addEventListener('change', function() {
-            const box = document.getElementById('prevExpDetails');
-            if (box) box.style.display = this.value === 'हाँ' ? 'block' : 'none';
-        });
-    }
-}
+  let language = storageGet(LANG_KEY) || 'en';
+  if (language !== 'hi' && language !== 'en') language = 'en';
+  let currentStep = 1;
+  let toastTimer;
 
-// ==========================================
-// TITLE CASE — auto-capitalize on blur
-// ==========================================
-function toTitleCase(str) {
-    return str.replace(/\S+/g, function(word) {
-        return word.charAt(0).toUpperCase() + word.slice(1);
-    });
-}
-
-function initializeTitleCase() {
-    // Static inputs
-    document.querySelectorAll('input[type="text"], textarea').forEach(function(el) {
-        el.addEventListener('blur', function() {
-            if (this.value.trim()) this.value = toTitleCase(this.value);
-        });
-    });
-    // Dynamic inputs (crop entries added later)
-    document.getElementById('registrationForm').addEventListener('blur', function(e) {
-        const el = e.target;
-        if ((el.tagName === 'INPUT' && el.type === 'text') || el.tagName === 'TEXTAREA') {
-            if (el.value.trim()) el.value = toTitleCase(el.value);
-        }
-    }, true);
-}
-
-// ==========================================
-// INLINE BLUR VALIDATION
-// ==========================================
-function initializeInlineValidation() {
-    const form = document.getElementById('registrationForm');
-
-    // Validate a single field on blur
-    function validateField(el) {
-        if (!el.hasAttribute('required')) return;
-        let invalid = false;
-        if (el.type === 'checkbox') {
-            invalid = !el.checked;
-        } else {
-            invalid = !el.value.trim();
-        }
-        // Pattern check
-        if (!invalid && el.pattern) {
-            const re = new RegExp('^(?:' + el.pattern + ')$');
-            if (!re.test(el.value.trim())) invalid = true;
-        }
-
-        if (invalid) {
-            el.classList.add('border-red-500');
-            el.style.boxShadow = '0 0 0 3px rgba(239,68,68,.15)';
-            // Show inline error message
-            let errEl = el.parentElement.querySelector('.inline-err');
-            if (!errEl) {
-                errEl = document.createElement('span');
-                errEl.className = 'inline-err';
-                errEl.style.cssText = 'display:block;font-size:.72rem;color:#dc2626;margin-top:.28rem;font-weight:600;';
-                el.parentElement.appendChild(errEl);
-            }
-            if (el.pattern && el.value.trim()) {
-                errEl.textContent = el.name === 'phone' ? 'Valid 10-digit number required' :
-                                    el.name === 'pincode' ? 'Valid 6-digit pin code required' : 'Invalid format';
-            } else {
-                errEl.textContent = currentLang === 'hi' ? 'यह फील्ड आवश्यक है' : 'This field is required';
-            }
-        } else {
-            el.classList.remove('border-red-500');
-            el.style.boxShadow = '';
-            const errEl = el.parentElement.querySelector('.inline-err');
-            if (errEl) errEl.remove();
-        }
-    }
-
-    // Delegate blur events
-    form.addEventListener('blur', function(e) {
-        const el = e.target;
-        if ((el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') && stepTouched[currentStep]) {
-            validateField(el);
-        }
-    }, true);
-
-    // Clear error on input/change
-    form.addEventListener('input', function(e) {
-        const el = e.target;
-        if (el.classList.contains('border-red-500') && el.value.trim()) {
-            el.classList.remove('border-red-500');
-            el.style.boxShadow = '';
-            const errEl = el.parentElement.querySelector('.inline-err');
-            if (errEl) errEl.remove();
-        }
-    });
-}
-function initializeForm() {
-    document.getElementById('nextBtn').addEventListener('click', () => {
-        stepTouched[currentStep] = true;
-        checkStepCompleteness(currentStep);
-        if (currentStep < totalSteps) { currentStep++; updateFormDisplay(); }
-    });
-
-    document.getElementById('prevBtn').addEventListener('click', () => {
-        stepTouched[currentStep] = true;
-        checkStepCompleteness(currentStep);
-        if (currentStep > 1) { currentStep--; updateFormDisplay(); }
-    });
-
-    document.getElementById('registrationForm').addEventListener('submit', handleFormSubmit);
-    updateFormDisplay();
-}
-
-function updateFormDisplay() {
-    // Only toggle form-step divs with data-step 1–4 (not reviewStep)
-    document.querySelectorAll('.form-step[data-step]').forEach((step) => {
-        const s = parseInt(step.getAttribute('data-step'));
-        if (s <= totalSteps) step.classList.toggle('active', s === currentStep);
-    });
-
-    document.querySelectorAll('.step-indicator').forEach((indicator, index) => {
-        const stepNum = index + 1;
-        if (stepNum < currentStep) {
-            indicator.classList.add('completed');
-            indicator.classList.remove('active');
-        } else if (stepNum === currentStep) {
-            indicator.classList.add('active');
-            indicator.classList.remove('completed');
-        } else {
-            indicator.classList.remove('active', 'completed');
-        }
-    });
-
-    document.querySelectorAll('.progress-line').forEach((line, index) => {
-        line.classList.toggle('active', index < currentStep - 1);
-    });
-
-    document.getElementById('prevBtn').style.display = currentStep === 1 ? 'none' : 'block';
-    document.getElementById('nextBtn').style.display = currentStep === totalSteps ? 'none' : 'block';
-    document.getElementById('submitBtn').style.display = currentStep === totalSteps ? 'block' : 'none';
-    // downloadPdfBtn is hidden in the nav bar — it lives in the review screen now
-    document.getElementById('downloadPdfBtn').style.display = 'none';
-
-    // Update progress % indicator
-    updateProgressPercent();
-
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(checkAllStepsDots, 50);
-}
-
-// ==========================================
-// REVIEW MODE — opens after Submit click
-// ==========================================
-function openReviewMode() {
-    // Validate first
-    if (!validateAllSteps()) {
-        showNotification('कृपया सभी टैब के * आवश्यक फील्ड भरें', 'error');
-        for (let i = 1; i <= totalSteps; i++) {
-            const stepEl = document.querySelector(`.form-step[data-step="${i}"]`);
-            const inputs = stepEl.querySelectorAll('input[required], select[required], textarea[required]');
-            let incomplete = false;
-            inputs.forEach(inp => {
-                if (inp.type === 'checkbox') { if (!inp.checked) incomplete = true; return; }
-                if (!inp.value.trim()) incomplete = true;
-            });
-            if (i === 4 && !photoDataUrl) incomplete = true;
-            if (incomplete) { currentStep = i; updateFormDisplay(); break; }
-        }
-        return;
-    }
-    if (!photoDataUrl) {
-        showNotification('कृपया पासपोर्ट साइज फोटो अपलोड करें', 'error');
-        return;
-    }
-
-    // Hide all regular form steps + nav
-    document.querySelectorAll('.form-step[data-step]').forEach(s => { s.classList.remove('active'); s.style.display = 'none'; });
-    document.getElementById('reviewStep').style.display = 'block';
-    document.getElementById('prevBtn').style.display = 'none';
-    document.getElementById('nextBtn').style.display = 'none';
-    document.getElementById('submitBtn').style.display = 'none';
-    document.getElementById('downloadPdfBtn').style.display = 'none';
-
-    // Populate review panel
-    populateReviewPanel();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function exitReviewMode() {
-    // Hide review step, restore step 4
-    document.getElementById('reviewStep').style.display = 'none';
-    document.querySelectorAll('.form-step[data-step]').forEach(s => { s.style.display = ''; });
-    currentStep = totalSteps;
-    updateFormDisplay();
-}
-
-async function confirmAndSubmit() {
-    const btn = document.getElementById('confirmRegBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="animate-spin inline-block mr-2">⏳</span> जमा हो रहा है...';
-    try {
-        const formData = collectFormData();
-
-        // Generate Farmer ID using block name from form
-        btn.innerHTML = '<span class="animate-spin inline-block mr-2">⏳</span> Farmer ID बना रहे हैं...';
-        const farmerId = await generateFarmerId(formData.block);
-        formData.farmerId = farmerId;
-
-        // Show Farmer ID on the strip (if user comes back to step 1)
-        const idDisplay = document.getElementById('farmerIdDisplay');
-        if (idDisplay) idDisplay.textContent = farmerId;
-
-        const pdfBlob = await generatePDF(formData);
-        await sendPDFToTelegram(pdfBlob, formData);
-        showNotification('✅ पंजीकरण सफलतापूर्वक जमा हो गया!', 'success');
-        setTimeout(() => { window.location.reload(); }, 2500);
-    } catch (error) {
-        console.error('Submission error:', error);
-        showNotification('❌ त्रुटि: ' + error.message, 'error');
-        btn.disabled = false;
-        btn.innerHTML = currentLang === 'hi' ? '✅ पंजीकरण की पुष्टि करें' : '✅ Confirm Registration';
-    }
-}
-
-// ==========================================
-// PROGRESS PERCENTAGE INDICATOR
-// ==========================================
-function updateProgressPercent() {
-    const pct = Math.round(((currentStep - 1) / totalSteps) * 100);
-    const bar = document.getElementById('progressFillBar');
-    const txt = document.getElementById('progressPercentText');
-    if (bar) bar.style.width = pct + '%';
-    if (txt) txt.textContent = pct + '% complete';
-}
-
-// ==========================================
-// REVIEW PANEL POPULATION
-// ==========================================
-function populateReviewPanel() {
-    const panel = document.getElementById('reviewPanel');
-    if (!panel) return;
-    const fd = collectFormData();
-    const row = (lbl, val) => `<tr><td style="padding:4px 8px;font-weight:600;color:#3A342C;font-size:.78rem;white-space:nowrap;">${lbl}</td><td style="padding:4px 8px;font-size:.78rem;color:#181511;">${val || '—'}</td></tr>`;
-    const sec = (title) => `<tr><td colspan="2" style="padding:5px 8px 3px;font-weight:700;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:#fff;background:#1B3A1A;">${title}</td></tr>`;
-
-    const cropRows = fd.crops.map((c,i) => row(`Crop ${i+1}`, `${c.name} (${c.sowingMonth} → ${c.harvestMonth})`)).join('');
-
-    panel.innerHTML = `
-      <table style="width:100%;border-collapse:collapse;border:1px solid #DDD3C0;border-radius:.5rem;overflow:hidden;">
-        ${sec('1. Personal Information')}
-        ${row('Full Name', fd.fullName)}
-        ${row('Father/Husband', fd.fatherName)}
-        ${row('DOB / Age', fd.dob + ' / ' + fd.age + ' yrs')}
-        ${row('Gender', fd.gender)}
-        ${row('Mobile', fd.phone)}
-        ${sec('2. Address')}
-        ${row('State / District', fd.state + ' / ' + fd.district)}
-        ${row('Block / Panchayat', fd.block + ' / ' + fd.panchayat)}
-        ${row('Village / Pin', fd.village + ' / ' + fd.pincode)}
-        ${sec('3. Land & SHG')}
-        ${row('Irrigated (Acre)', fd.irrigatedArea + ' — ' + fd.irrigatedOwnership)}
-        ${row('Unirrigated (Acre)', fd.unirrigatedArea + ' — ' + fd.unirrigatedOwnership)}
-        ${row('SHG/FPO Member', fd.shgMember + (fd.shgName ? ' (' + fd.shgName + ')' : ''))}
-        ${sec('4. Crops & Experience')}
-        ${cropRows}
-        ${row('Prev. Medicinal Exp.', fd.previousMedicinal)}
-        ${fd.prevExpDescription ? row('Details', fd.prevExpDescription) : ''}
-      </table>`;
-}
-
-// ==========================================
-// STEP COMPLETENESS CHECK → RED DOT
-// Only shows after user has touched that step
-// ==========================================
-function checkStepCompleteness(stepNum) {
-    const stepEl = document.querySelector(`.form-step[data-step="${stepNum}"]`);
-    const wrapper = document.getElementById(`sw-${stepNum}`);
-    if (!stepEl || !wrapper) return;
-
-    // Don't show red dot until user has interacted with this step
-    if (!stepTouched[stepNum]) {
-        wrapper.querySelector('.step-dot').style.display = 'none';
-        return;
-    }
-
-    const inputs = stepEl.querySelectorAll('input[required], select[required], textarea[required]');
-    let hasEmpty = false;
-    inputs.forEach(inp => {
-        if (inp.type === 'checkbox') { if (!inp.checked) hasEmpty = true; return; }
-        if (!inp.value.trim()) hasEmpty = true;
-    });
-    if (stepNum === 4 && !photoDataUrl) hasEmpty = true;
-
-    wrapper.querySelector('.step-dot').style.display = hasEmpty ? 'block' : 'none';
-}
-
-function checkAllStepsDots() {
-    // Mark current step as touched when user types/changes anything
-    stepTouched[currentStep] = true;
-    for (let i = 1; i <= totalSteps; i++) checkStepCompleteness(i);
-}
-
-// ==========================================
-// VALIDATE ALL STEPS FOR SUBMIT
-// ==========================================
-function validateAllSteps() {
-    let allValid = true;
-    // Mark all steps touched on submit
-    for (let i = 1; i <= totalSteps; i++) stepTouched[i] = true;
-
-    for (let stepNum = 1; stepNum <= totalSteps; stepNum++) {
-        const stepEl = document.querySelector(`.form-step[data-step="${stepNum}"]`);
-        if (!stepEl) continue;
-        const inputs = stepEl.querySelectorAll('input[required], select[required], textarea[required]');
-        inputs.forEach(inp => {
-            if (inp.type === 'checkbox') { if (!inp.checked) allValid = false; return; }
-            if (!inp.value.trim()) {
-                allValid = false;
-                inp.classList.add('border-red-500');
-            } else {
-                inp.classList.remove('border-red-500');
-            }
-        });
-        if (stepNum === 4 && !photoDataUrl) allValid = false;
-    }
-    checkAllStepsDots();
-    return allValid;
-}
-
-// ==========================================
-// CROP MANAGEMENT
-// ==========================================
-function initializeCropManagement() {
-    document.getElementById('addCropBtn').addEventListener('click', () => {
-        const cropEntry = document.createElement('div');
-        cropEntry.className = 'crop-entry bg-gray-50 rounded-xl p-4 mb-4';
-        cropEntry.innerHTML = `
-            <button type="button" class="remove-crop" onclick="this.parentElement.remove(); checkAllStepsDots();">×</button>
-            <div class="grid md:grid-cols-3 gap-4">
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label">फसल का नाम *</label>
-                    <input type="text" name="cropName[]" required class="form-input" placeholder="जैसे: अश्वगंधा">
-                </div>
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label">बुवाई माह *</label>
-                    <select name="cropSowing[]" required class="form-input">
-                        <option value="">माह चुनें</option>
-                        <option value="जनवरी">जनवरी / January</option>
-                        <option value="फरवरी">फरवरी / February</option>
-                        <option value="मार्च">मार्च / March</option>
-                        <option value="अप्रैल">अप्रैल / April</option>
-                        <option value="मई">मई / May</option>
-                        <option value="जून">जून / June</option>
-                        <option value="जुलाई">जुलाई / July</option>
-                        <option value="अगस्त">अगस्त / August</option>
-                        <option value="सितंबर">सितंबर / September</option>
-                        <option value="अक्टूबर">अक्टूबर / October</option>
-                        <option value="नवंबर">नवंबर / November</option>
-                        <option value="दिसंबर">दिसंबर / December</option>
-                    </select>
-                </div>
-                <div class="form-group" style="margin-bottom:0;">
-                    <label class="form-label">कटाई माह *</label>
-                    <select name="cropHarvest[]" required class="form-input">
-                        <option value="">माह चुनें</option>
-                        <option value="जनवरी">जनवरी / January</option>
-                        <option value="फरवरी">फरवरी / February</option>
-                        <option value="मार्च">मार्च / March</option>
-                        <option value="अप्रैल">अप्रैल / April</option>
-                        <option value="मई">मई / May</option>
-                        <option value="जून">जून / June</option>
-                        <option value="जुलाई">जुलाई / July</option>
-                        <option value="अगस्त">अगस्त / August</option>
-                        <option value="सितंबर">सितंबर / September</option>
-                        <option value="अक्टूबर">अक्टूबर / October</option>
-                        <option value="नवंबर">नवंबर / November</option>
-                        <option value="दिसंबर">दिसंबर / December</option>
-                    </select>
-                </div>
-            </div>
-        `;
-        document.getElementById('cropsContainer').appendChild(cropEntry);
-    });
-}
-
-// ==========================================
-// COLLECT FORM DATA
-// ==========================================
-function collectFormData() {
-    const form = document.getElementById('registrationForm');
-    const formData = new FormData(form);
-
-    const cropNames = formData.getAll('cropName[]');
-    const cropSowing = formData.getAll('cropSowing[]');
-    const cropHarvest = formData.getAll('cropHarvest[]');
-    const crops = cropNames.map((name, i) => ({
-        name: name,
-        sowingMonth: cropSowing[i] || '',
-        harvestMonth: cropHarvest[i] || ''
-    }));
-
-    const regNumber = 'KR' + Date.now().toString().slice(-8);
+  const dateToday = () => {
     const now = new Date();
-    const submittedAt = now.toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit'
-    });
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  };
+  const makeRecordId = () => {
+    const tail = (window.crypto && crypto.randomUUID ? crypto.randomUUID().replaceAll('-', '').slice(0, 6) : Math.random().toString(36).slice(2, 8)).toUpperCase();
+    return `AUS-BIR-${new Date().getFullYear()}-${tail}`;
+  };
 
-    return {
-        fullName: formData.get('fullName') || '',
-        fatherName: formData.get('fatherName') || '',
-        dob: formData.get('dob') || '',
-        age: formData.get('age') || '',
-        gender: formData.get('gender') || '',
-        phone: formData.get('phone') || '',
-        altPhone: formData.get('altPhone') || '',
-        village: formData.get('village') || '',
-        panchayat: formData.get('panchayat') || '',
-        block: formData.get('block') || '',
-        district: formData.get('district') || '',
-        state: formData.get('state') || '',
-        pincode: formData.get('pincode') || '',
-        irrigatedArea: formData.get('irrigatedArea') || '0',
-        irrigatedOwnership: formData.get('irrigatedOwnership') || '',
-        unirrigatedArea: formData.get('unirrigatedArea') || '0',
-        unirrigatedOwnership: formData.get('unirrigatedOwnership') || '',
-        shgMember: formData.get('shgMember') || '',
-        shgName: formData.get('shgName') || '',
-        crops: crops,
-        previousMedicinal: formData.get('previousMedicinal') || '',
-        prevExpDescription: formData.get('prevExpDescription') || '',
-        photo: photoDataUrl,
-        regNumber: regNumber,
-        submittedAt: submittedAt
+  function applyLanguage(nextLanguage) {
+    language = nextLanguage === 'hi' ? 'hi' : 'en';
+    document.documentElement.lang = language;
+    document.title = language === 'hi' ? 'खरीदार रुचि एवं संपर्क | Aushadhiyog' : 'Buyer Interest & Engagement | Aushadhiyog';
+    document.body.classList.toggle('lang-hi', language === 'hi');
+    storageSet(LANG_KEY, language);
+    document.querySelectorAll('[data-hi-placeholder]').forEach((node) => {
+      if (!node.hasAttribute('data-en-placeholder')) node.setAttribute('data-en-placeholder', node.getAttribute('placeholder') || '');
+    });
+    document.querySelectorAll('[data-hi][data-en]').forEach((node) => {
+      node.textContent = node.getAttribute(`data-${language}`);
+    });
+    document.querySelectorAll('[data-hi-placeholder],[data-en-placeholder]').forEach((node) => {
+      const placeholder = node.getAttribute(`data-${language}-placeholder`);
+      if (placeholder !== null) node.placeholder = placeholder;
+    });
+    document.querySelectorAll('[data-hi-aria-label],[data-en-aria-label]').forEach((node) => {
+      const label = node.getAttribute(`data-${language}-aria-label`);
+      if (label) node.setAttribute('aria-label', label);
+    });
+    document.querySelectorAll('.language-btn').forEach((button) => {
+      const active = button.dataset.lang === language;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    document.querySelector('.step-nav').setAttribute('aria-label', language === 'hi' ? 'फॉर्म के चरण' : 'Form sections');
+    updateStepUI();
+    updateProductRows();
+  }
+
+  function showToast(message, error = false) {
+    const toast = document.getElementById('toast');
+    toast.textContent = message;
+    toast.classList.toggle('error', error);
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3400);
+  }
+
+  function addProductRow(values = {}) {
+    const tbody = document.getElementById('productRows');
+    const count = tbody.children.length;
+    if (count >= 6) {
+      showToast(TEXT[language].maxProducts, true);
+      return;
+    }
+    const row = document.createElement('tr');
+    row.className = 'product-row';
+    row.innerHTML = `
+      <td class="product-index">${count + 1}</td>
+      <td><input name="productName" maxlength="120" aria-label="${language === 'hi' ? 'उत्पाद का नाम' : 'Product name'}" placeholder="${language === 'hi' ? 'उदा. अश्वगंधा' : 'e.g. Ashwagandha'}"></td>
+      <td><select name="productForm" aria-label="${language === 'hi' ? 'उत्पाद का स्वरूप' : 'Product form'}"><option value="" data-hi="स्वरूप चुनें" data-en="Select form">${language === 'hi' ? 'स्वरूप चुनें' : 'Select form'}</option>${optionMarkup('form')}</select></td>
+      <td><input name="productQuantity" maxlength="80" aria-label="${language === 'hi' ? 'संभावित मात्रा' : 'Estimated quantity'}" placeholder="${language === 'hi' ? 'उदा. 500 kg' : 'e.g. 500 kg'}"></td>
+      <td><select name="productFrequency" aria-label="${language === 'hi' ? 'खरीद आवृत्ति' : 'Purchase frequency'}"><option value="" data-hi="आवृत्ति चुनें" data-en="Select frequency">${language === 'hi' ? 'आवृत्ति चुनें' : 'Select frequency'}</option>${optionMarkup('frequency')}</select></td>
+      <td><button type="button" class="remove-product" aria-label="${language === 'hi' ? 'उत्पाद हटाएं' : 'Remove product'}" title="${language === 'hi' ? 'हटाएं' : 'Remove'}">×</button></td>`;
+    tbody.appendChild(row);
+    row.querySelector('[name="productName"]').value = values.name || '';
+    row.querySelector('[name="productForm"]').value = values.form || '';
+    row.querySelector('[name="productQuantity"]').value = values.quantity || '';
+    row.querySelector('[name="productFrequency"]').value = values.frequency || '';
+    row.querySelector('.remove-product').addEventListener('click', () => {
+      if (tbody.children.length <= 1) {
+        showToast(TEXT[language].oneProduct, true);
+        return;
+      }
+      row.remove();
+      updateProductRows();
+      persistDraft();
+    });
+    updateProductRows();
+  }
+
+  function optionMarkup(group) {
+    return Object.entries(VALUE_TEXT[group]).map(([value, labels]) => `<option value="${escapeHTML(value)}" data-hi="${escapeHTML(labels[0])}" data-en="${escapeHTML(labels[1])}">${escapeHTML(labels[language === 'hi' ? 0 : 1])}</option>`).join('');
+  }
+
+  function updateProductRows() {
+    const rows = [...document.querySelectorAll('.product-row')];
+    rows.forEach((row, index) => {
+      row.querySelector('.product-index').textContent = String(index + 1);
+      const productName = row.querySelector('[name="productName"]');
+      const productForm = row.querySelector('[name="productForm"]');
+      const productQuantity = row.querySelector('[name="productQuantity"]');
+      const productFrequency = row.querySelector('[name="productFrequency"]');
+      productName.setAttribute('aria-label', language === 'hi' ? `उत्पाद ${index + 1} का नाम` : `Product ${index + 1} name`);
+      productName.placeholder = language === 'hi' ? 'उदा. अश्वगंधा' : 'e.g. Ashwagandha';
+      productForm.setAttribute('aria-label', language === 'hi' ? `उत्पाद ${index + 1} का स्वरूप` : `Product ${index + 1} form`);
+      productQuantity.setAttribute('aria-label', language === 'hi' ? `उत्पाद ${index + 1} की संभावित मात्रा` : `Product ${index + 1} estimated quantity`);
+      productQuantity.placeholder = language === 'hi' ? 'उदा. 500 kg' : 'e.g. 500 kg';
+      productFrequency.setAttribute('aria-label', language === 'hi' ? `उत्पाद ${index + 1} की खरीद आवृत्ति` : `Product ${index + 1} purchase frequency`);
+      row.querySelector('.remove-product').setAttribute('aria-label', language === 'hi' ? `उत्पाद ${index + 1} हटाएं` : `Remove product ${index + 1}`);
+      row.querySelector('.remove-product').title = language === 'hi' ? 'हटाएं' : 'Remove';
+    });
+    const add = document.getElementById('addProduct');
+    if (add) add.disabled = rows.length >= 6;
+  }
+
+  function updateStepUI() {
+    document.querySelectorAll('.form-step').forEach((section) => {
+      const active = Number(section.dataset.step) === currentStep;
+      section.hidden = !active;
+      section.classList.toggle('active', active);
+    });
+    document.querySelectorAll('.step-tab').forEach((tab) => {
+      const number = Number(tab.dataset.stepTarget);
+      const active = number === currentStep;
+      tab.classList.toggle('active', active);
+      tab.classList.toggle('done', number < currentStep);
+      tab.disabled = number > currentStep;
+      if (active) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
+    });
+    document.getElementById('progressBar').style.width = `${(currentStep / TOTAL_STEPS) * 100}%`;
+    document.getElementById('stepCount').textContent = `${currentStep} / ${TOTAL_STEPS}`;
+    document.getElementById('prevStep').hidden = currentStep === 1;
+    document.getElementById('nextStep').hidden = currentStep === TOTAL_STEPS;
+    document.getElementById('reviewBtn').hidden = currentStep !== TOTAL_STEPS;
+  }
+
+  function validateStep(step) {
+    const section = document.querySelector(`.form-step[data-step="${step}"]`);
+    const requiredFields = [...section.querySelectorAll('input[required],select[required],textarea[required]')];
+    for (const field of requiredFields) {
+      if (field.type === 'radio') {
+        if (!section.querySelector(`input[name="${CSS.escape(field.name)}"]:checked`)) {
+          showToast(TEXT[language].status, true);
+          field.focus();
+          return false;
+        }
+        continue;
+      }
+      if (field.type === 'checkbox') {
+        if (!field.checked) {
+          showToast(TEXT[language].required, true);
+          field.focus();
+          return false;
+        }
+        continue;
+      }
+      if (!field.value.trim()) {
+        showToast(TEXT[language].required, true);
+        field.focus();
+        return false;
+      }
+      if (field.name === 'phone') {
+        const digitCount = field.value.replace(/\D/g, '').length;
+        if (digitCount < 10 || digitCount > 15) {
+          showToast(TEXT[language].invalid, true);
+          field.focus();
+          return false;
+        }
+      }
+      if (!field.checkValidity()) {
+        showToast(TEXT[language].invalid, true);
+        field.focus();
+        return false;
+      }
+    }
+    if (step === 1) {
+      const recordDate = document.getElementById('recordDate');
+      if (!recordDate.value || !recordDate.checkValidity()) {
+        showToast(TEXT[language].required, true);
+        recordDate.focus();
+        return false;
+      }
+      if (!form.querySelector('[name="channel"]:checked')) {
+        showToast(TEXT[language].channel, true);
+        form.querySelector('[name="channel"]').focus();
+        return false;
+      }
+      if (!section.querySelector('[name="category"]:checked')) {
+        showToast(TEXT[language].category, true);
+        section.querySelector('[name="category"]').focus();
+        return false;
+      }
+    }
+    if (step === 2) {
+      const rows = [...document.querySelectorAll('.product-row')];
+      const filledRows = rows.filter((row) => [...row.querySelectorAll('input,select')].some((field) => field.value.trim()));
+      if (!filledRows.length || !rows[0].querySelector('[name="productName"]').value.trim()) {
+        showToast(TEXT[language].product, true);
+        rows[0].querySelector('[name="productName"]').focus();
+        return false;
+      }
+      for (const row of filledRows) {
+        const name = row.querySelector('[name="productName"]');
+        const productForm = row.querySelector('[name="productForm"]');
+        const quantity = row.querySelector('[name="productQuantity"]');
+        const frequency = row.querySelector('[name="productFrequency"]');
+        if (!name.value.trim() || !productForm.value || !quantity.value.trim() || !frequency.value) {
+          showToast(TEXT[language].productComplete, true);
+          ( !name.value.trim() ? name : !productForm.value ? productForm : !quantity.value.trim() ? quantity : frequency).focus();
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  function updateRecordId() {
+    let id = document.getElementById('recordId').value;
+    if (!id) id = makeRecordId();
+    document.getElementById('recordId').value = id;
+    document.getElementById('recordNumber').textContent = id;
+  }
+
+  function collectRecord() {
+    const data = {};
+    new FormData(form).forEach((value, key) => {
+      if (key === 'productName' || key === 'productForm' || key === 'productQuantity' || key === 'productFrequency') return;
+      if (key === 'acknowledged') { data.acknowledged = value === 'on'; return; }
+      if (key === 'channel' || key === 'category' || key === 'response' || key === 'nextAction') {
+        if (!data[key]) data[key] = [];
+        data[key].push(value);
+      } else data[key] = value;
+    });
+    data.products = [...document.querySelectorAll('.product-row')].map((row) => ({
+      name: row.querySelector('[name="productName"]').value.trim(),
+      form: row.querySelector('[name="productForm"]').value,
+      estimatedQuantity: row.querySelector('[name="productQuantity"]').value.trim(),
+      purchaseFrequency: row.querySelector('[name="productFrequency"]').value
+    })).filter((item) => item.name || item.form || item.estimatedQuantity || item.purchaseFrequency);
+    data.recordType = 'Business Engagement & Buyer Interest Record';
+    data.createdAt = new Date().toISOString();
+    return data;
+  }
+
+  function translateValues(group, values) {
+    return (values || []).map((value) => (VALUE_TEXT[group] && VALUE_TEXT[group][value] ? VALUE_TEXT[group][value][language === 'hi' ? 0 : 1] : value)).join(', ') || '—';
+  }
+  function oneValue(group, value) {
+    return VALUE_TEXT[group] && VALUE_TEXT[group][value] ? VALUE_TEXT[group][value][language === 'hi' ? 0 : 1] : value || '—';
+  }
+  function escapeHTML(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+  }
+  function printableValue(value) { return escapeHTML(value || '—').replace(/\n/g, '<br>'); }
+
+  function makePrintRecord(data) {
+    const labels = language === 'hi' ? {
+      header: 'AUSHADHIYOG PVT. LTD.', subtitle: 'व्यावसायिक संपर्क एवं खरीदार रुचि अभिलेख', buyer: 'खरीदार / संस्था का विवरण', products: 'उत्पाद एवं संभावित मांग', product: 'उत्पाद', form: 'स्वरूप', quantity: 'संभावित मात्रा', frequency: 'खरीद आवृत्ति', quality: 'गुणवत्ता / तकनीकी विनिर्देश', interest: 'खरीदार रुचि एवं वर्तमान स्थिति', response: 'प्रतिक्रिया', status: 'वर्तमान स्थिति', notes: 'संक्षिप्त टिप्पणी', follow: 'आगामी कार्रवाई (Follow-up)', action: 'अगला कदम', date: 'अगली संपर्क तिथि', rep: 'जिम्मेदार प्रतिनिधि', declaration: 'घोषणा एवं पुष्टि', noPo: 'यह अभिलेख केवल व्यावसायिक बातचीत एवं प्रारंभिक रुचि के लिए है; यह खरीद आदेश या निश्चित प्रतिबद्धता नहीं है।', buyerRep: 'खरीदार प्रतिनिधि', companyRep: 'कंपनी प्रतिनिधि (Aushadhiyog)', contact: 'संपर्क व्यक्ति', company: 'संस्था / कंपनी', city: 'स्थान / शहर', category: 'श्रेणी', phone: 'मोबाइल', email: 'ईमेल', designation: 'पदनाम', record: 'अभिलेख संख्या', channel: 'संपर्क माध्यम', dateLabel: 'तिथि', signature: 'हस्ताक्षर', disclaimer: 'प्रारंभिक रुचि का अभिलेख—यह खरीद आदेश नहीं है।'
+    } : {
+      header: 'AUSHADHIYOG PVT. LTD.', subtitle: 'Business Engagement & Buyer Interest Record', buyer: 'Buyer / organisation details', products: 'Products & potential demand', product: 'Product', form: 'Form', quantity: 'Estimated quantity', frequency: 'Purchase frequency', quality: 'Quality / technical specifications', interest: 'Buyer interest & current status', response: 'Response', status: 'Current status', notes: 'Brief notes', follow: 'Next steps (follow-up)', action: 'Next action', date: 'Next contact date', rep: 'Responsible representative', declaration: 'Declaration & sign-off', noPo: 'This record is only for noting a business conversation and preliminary interest; it is not a purchase order or binding commitment.', buyerRep: 'Buyer representative', companyRep: 'Company representative (Aushadhiyog)', contact: 'Contact person', company: 'Organisation / company', city: 'Location / city', category: 'Category', phone: 'Mobile', email: 'Email', designation: 'Designation', record: 'Record number', channel: 'Contact channel', dateLabel: 'Record date', signature: 'Typed acknowledgement', disclaimer: 'Preliminary interest record—not a purchase order.'
     };
-}
+    const rows = data.products.map((item, index) => `<tr><td>${index + 1}</td><td>${printableValue(item.name)}</td><td>${printableValue(oneValue('form', item.form))}</td><td>${printableValue(item.estimatedQuantity)}</td><td>${printableValue(oneValue('frequency', item.purchaseFrequency))}</td></tr>`).join('');
+    document.getElementById('printRecord').innerHTML = `
+      <div class="print-head"><h1>${labels.header}</h1><p>${labels.subtitle}</p><p>Sabour, Bhagalpur, Bihar · aushadhiyog@gmail.com · +91 70040 70520</p></div>
+      <div class="print-meta"><div><b>${labels.dateLabel}:</b> ${printableValue(data.recordDate)}</div><div><b>${labels.record}:</b> ${printableValue(data.recordId)}</div><div><b>${labels.channel}:</b> ${printableValue(translateValues('channel', data.channel))}</div></div>
+      <h2 class="print-title">1. ${labels.buyer}</h2><div class="print-meta"><div><b>${labels.company}:</b> ${printableValue(data.buyerName)}</div><div><b>${labels.city}:</b> ${printableValue(data.location)}</div><div><b>${labels.category}:</b> ${printableValue(translateValues('category', data.category))}${data.otherCategory ? ` · ${printableValue(data.otherCategory)}` : ''}</div><div><b>${labels.contact}:</b> ${printableValue(data.contactPerson)}${data.designation ? ` · ${printableValue(data.designation)}` : ''}</div><div><b>${labels.phone}:</b> ${printableValue(data.phone)}</div><div><b>${labels.email}:</b> ${printableValue(data.email)}</div></div>
+      <h2 class="print-title">2. ${labels.products}</h2><table><thead><tr><th>#</th><th>${labels.product}</th><th>${labels.form}</th><th>${labels.quantity}</th><th>${labels.frequency}</th></tr></thead><tbody>${rows}</tbody></table><p><b>${labels.quality}:</b> ${printableValue(data.qualityRequirements)}</p>
+      <h2 class="print-title">3. ${labels.interest}</h2><p><b>${labels.response}:</b> ${printableValue(translateValues('response', data.response))}</p><p><b>${labels.status}:</b> ${printableValue(oneValue('status', data.status))}</p><p><b>${labels.notes}:</b> ${printableValue(data.notes)}</p>
+      <h2 class="print-title">4. ${labels.follow}</h2><p><b>${labels.action}:</b> ${printableValue(translateValues('nextAction', data.nextAction))}</p><p><b>${labels.date}:</b> ${printableValue(data.nextContactDate)} &nbsp;&nbsp; <b>${labels.rep}:</b> ${printableValue(data.responsibleRep)}</p>
+      <h2 class="print-title">5. ${labels.declaration}</h2><p>${labels.noPo}</p><div class="print-signatures"><div><b>${labels.companyRep}:</b><br>${printableValue(data.companyRep)}<br>${labels.signature}: ${printableValue(data.companySignature)}<br>${labels.dateLabel}: ${printableValue(data.companySignDate)}</div><div><b>${labels.buyerRep}:</b><br>${printableValue(data.buyerRep)}<br>${labels.signature}: ${printableValue(data.buyerSignature)}<br>${labels.dateLabel}: ${printableValue(data.buyerSignDate)}</div></div>
+      <p class="print-foot">${labels.disclaimer} · Aushadhiyog Pvt. Ltd.</p>`;
+  }
 
-// ==========================================
-// FORM SUBMISSION — now handled by confirmAndSubmit after review
-// ==========================================
-async function handleFormSubmit(e) {
-    e.preventDefault();
-    openReviewMode();
-}
-
-// ==========================================
-// PDF GENERATION — Professional Premium Layout
-// ==========================================
-async function generatePDF(data) {
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF('p', 'mm', 'a4');
-    const W = 210, H = 297;
-    const ML = 14, MR = 14; // margins
-    const CW = W - ML - MR; // content width
-
-    // ── COLOUR PALETTE ──
-    const DARK_GREEN   = [27, 58, 26];
-    const MID_GREEN    = [45, 92, 44];
-    const LIGHT_GREEN  = [240, 252, 240];
-    const ACCENT_GOLD  = [200, 168, 75];
-    const CREAM        = [245, 240, 232];
-    const WHITE        = [255, 255, 255];
-    const GREY_TEXT    = [90, 85, 78];
-    const DARK_TEXT    = [24, 21, 17];
-    const BORDER_GREY  = [210, 210, 210];
-    const ROW_ALT      = [250, 253, 250];
-
-    let y = 0;
-
-    // ════════════════════════════════
-    // HEADER — deep green band
-    // ════════════════════════════════
-    // Full green header
-    doc.setFillColor(...DARK_GREEN);
-    doc.rect(0, 0, W, 28, 'F');
-
-    // Subtle gold accent line at very top
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(0, 0, W, 1.2, 'F');
-
-    // Company name
-    doc.setTextColor(...WHITE);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    doc.text('AUSHADHIYOG PRIVATE LIMITED', W / 2, 11, { align: 'center' });
-
-    // Subtitle
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(220, 215, 190);
-    doc.text('Kisan Panjikaran Prapattra  |  Farmer Registration Form', W / 2, 18.5, { align: 'center' });
-
-    // Gold accent line at bottom of header
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(0, 26.5, W, 0.9, 'F');
-
-    y = 32;
-
-    // ── SECTION HEADER helper ──
-    function secHeader(title, yPos) {
-        doc.setFillColor(...DARK_GREEN);
-        doc.rect(ML, yPos, CW, 7, 'F');
-        doc.setFillColor(...ACCENT_GOLD);
-        doc.rect(ML, yPos, 2.5, 7, 'F');
-        doc.setTextColor(...WHITE);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.text(title, ML + 5, yPos + 4.7);
-        doc.setTextColor(...DARK_TEXT);
-        return yPos + 7;
-    }
-
-    // ── FARMER ID STRIP — above Section 1 ──
-    doc.setFillColor(240, 252, 240);
-    doc.setDrawColor(...DARK_GREEN);
-    doc.setLineWidth(0.4);
-    doc.rect(ML, y, CW, 8, 'FD');
-    // left accent bar
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(ML, y, 2.5, 8, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(...DARK_GREEN);
-    doc.text("Farmer's ID - ", ML + 6, y + 5.3);
-    // measure text width to position ID value right after label
-    const labelW = doc.getTextWidth("Farmer's ID - ");
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(27, 58, 26);
-    doc.text(data.farmerId || '—', ML + 6 + labelW, y + 5.3);
-    y += 8 + 2;
-
-    // ── TWO-COLUMN ROW helper ──
-    function dataRow(label, value, x, yPos, labelW, cellW, rowH = 6, isAlt = false) {
-        if (isAlt) { doc.setFillColor(...ROW_ALT); doc.rect(x, yPos, cellW, rowH, 'F'); }
-        doc.setDrawColor(...BORDER_GREY);
-        doc.setLineWidth(0.25);
-        doc.rect(x, yPos, cellW, rowH);
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8);
-        doc.setTextColor(...GREY_TEXT);
-        doc.text(label, x + 2, yPos + 4.7);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(...DARK_TEXT);
-        const maxW = cellW - labelW - 3;
-        const txt = doc.splitTextToSize(String(value || '—'), maxW);
-        doc.text(txt[0] || '', x + labelW + 2, yPos + 4.7);
-    }
-
-    // ── PLAIN INFO ROW ──
-    function infoLine(label, value, x, yPos, labelW) {
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...GREY_TEXT);
-        doc.text(label, x, yPos);
-        doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK_TEXT);
-        doc.text(String(value || '—'), x + labelW, yPos);
-    }
-
-    // ════════════════════════════════
-    // SECTION 1 — Personal Information
-    // ════════════════════════════════
-    y = secHeader('1. Vyaktigat Jaankaari (Personal Information)', y);
-
-    // Photo: drawn INSIDE section 1, top-right
-    const photoW = 28, photoH = 34;
-    const photoX = W - MR - photoW;
-    const photoY = y + 3;
-    const photoRightX = photoX - 5;
-    const s1CW = photoRightX - ML;
-
-    if (data.photo) {
-        try {
-            doc.setDrawColor(...DARK_GREEN);
-            doc.setLineWidth(0.3);
-            doc.rect(photoX - 1, photoY - 1, photoW + 2, photoH + 2);
-            doc.addImage(data.photo, 'JPEG', photoX, photoY, photoW, photoH, undefined, 'FAST');
-        } catch (e) { console.error('Photo:', e); }
-    } else {
-        doc.setFillColor(...CREAM);
-        doc.setDrawColor(...DARK_GREEN);
-        doc.setLineWidth(0.3);
-        doc.rect(photoX, photoY, photoW, photoH, 'FD');
-        doc.setFontSize(6.5); doc.setTextColor(...GREY_TEXT);
-        doc.text('PHOTO', photoX + photoW / 2, photoY + photoH / 2, { align: 'center' });
-    }
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6); doc.setTextColor(...GREY_TEXT);
-    doc.text('Passport Size Photo', photoX + photoW / 2, photoY + photoH + 4, { align: 'center' });
-
-    const rowH = 7.5;
-    // Name
-    doc.setFillColor(...ROW_ALT); doc.rect(ML, y, s1CW, rowH, 'F');
-    doc.setDrawColor(...BORDER_GREY); doc.setLineWidth(0.25); doc.rect(ML, y, s1CW, rowH);
-    infoLine('Poora Naam:', data.fullName, ML + 2, y + 5, 28); y += rowH;
-
-    // Father
-    doc.rect(ML, y, s1CW, rowH);
-    infoLine('Pita/Pati ka Naam:', data.fatherName, ML + 2, y + 5, 38); y += rowH;
-
-    // DOB + Age
-    doc.setFillColor(...ROW_ALT); doc.rect(ML, y, s1CW, rowH, 'F');
-    doc.rect(ML, y, s1CW, rowH);
-    infoLine('Janm Tithi:', data.dob, ML + 2, y + 5, 24);
-    infoLine('Aayu:', (data.age || '—') + ' varsh', ML + 2 + 68, y + 5, 14); y += rowH;
-
-    // Gender + Mobile
-    doc.rect(ML, y, s1CW, rowH);
-    infoLine('Ling:', data.gender, ML + 2, y + 5, 14);
-    infoLine('Mobile:', data.phone, ML + 2 + 50, y + 5, 17); y += rowH;
-
-    y = Math.max(y, photoY + photoH + 6) + 2;
-
-    // ════════════════════════════════
-    // SECTION 2 — Address
-    // ════════════════════════════════
-    y = secHeader('2. Pata Vivaran (Address Details)', y);
-    const half = CW / 2;
-
-    dataRow('Rajya:', data.state, ML, y, 16, half, rowH, false);
-    dataRow('Jila:', data.district, ML + half, y, 13, half, rowH, false); y += rowH;
-
-    dataRow('Prakhanda:', data.block, ML, y, 22, half, rowH, true);
-    dataRow('Panchayat:', data.panchayat, ML + half, y, 24, half, rowH, true); y += rowH;
-
-    dataRow('Gram:', data.village, ML, y, 14, half, rowH, false);
-    dataRow('Pin Code:', data.pincode, ML + half, y, 20, half, rowH, false); y += rowH + 2;
-
-    // ════════════════════════════════
-    // SECTION 3 — Land Details
-    // ════════════════════════════════
-    y = secHeader('3. Bhoomi Vivaran (Land Details)', y);
-    const t = CW / 3;
-
-    // Table header row
-    doc.setFillColor(...MID_GREEN);
-    doc.rect(ML, y, CW, 6.5, 'F');
-    doc.setTextColor(...WHITE);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
-    doc.text('Bhoomi Prakar', ML + 2, y + 4.3);
-    doc.text('Kshetra (Acre)', ML + t + 2, y + 4.3);
-    doc.text('Swamitva', ML + t * 2 + 2, y + 4.3);
-    doc.setDrawColor(...DARK_GREEN); doc.setLineWidth(0.3);
-    doc.rect(ML, y, CW, 6.5); y += 6.5;
-
-    doc.setTextColor(...DARK_TEXT);
-    [
-        ['Sinchai (Irrigated)', String(data.irrigatedArea), String(data.irrigatedOwnership || '—')],
-        ['Asinchai (Unirrigated)', String(data.unirrigatedArea), String(data.unirrigatedOwnership || '—')]
-    ].forEach((r, i) => {
-        if (i % 2 === 0) { doc.setFillColor(...ROW_ALT); doc.rect(ML, y, CW, rowH, 'F'); }
-        doc.setDrawColor(...BORDER_GREY); doc.setLineWidth(0.25); doc.rect(ML, y, CW, rowH);
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
-        doc.text(r[0], ML + 2, y + 4.7); doc.text(r[1], ML + t + 2, y + 4.7); doc.text(r[2], ML + t * 2 + 2, y + 4.7);
-        y += rowH;
-    }); y += 2;
-
-    // ════════════════════════════════
-    // SECTION 4 — SHG/FPO
-    // ════════════════════════════════
-    y = secHeader('4. Samuh / Sangathan Judav (SHG/FPO)', y);
-    doc.setFillColor(...ROW_ALT); doc.rect(ML, y, CW, rowH, 'F');
-    doc.setDrawColor(...BORDER_GREY); doc.setLineWidth(0.25); doc.rect(ML, y, CW, rowH);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...GREY_TEXT);
-    doc.text('SHG/FPO Sadasya:', ML + 2, y + 4.7);
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK_TEXT);
-    const shgVal = data.shgMember + (data.shgMember === 'हाँ' && data.shgName ? ' — ' + data.shgName : '');
-    doc.text(shgVal, ML + 38, y + 4.7);
-    y += rowH + 2;
-
-    // ════════════════════════════════
-    // SECTION 5 — Crops
-    // ════════════════════════════════
-    y = secHeader('5. Prastaavit Fasal Vivaran (Crop Details)', y);
-    const c1 = ML, c2 = ML + 70, c3 = ML + 120;
-
-    // Table header
-    doc.setFillColor(...MID_GREEN);
-    doc.rect(ML, y, CW, 6.5, 'F');
-    doc.setTextColor(...WHITE);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
-    doc.text('Fasal ka Naam', c1 + 2, y + 4.3);
-    doc.text('Buwai Maah', c2 + 2, y + 4.3);
-    doc.text('Katai Maah', c3 + 2, y + 4.3);
-    doc.setDrawColor(...DARK_GREEN); doc.setLineWidth(0.3); doc.rect(ML, y, CW, 6.5); y += 6.5;
-
-    doc.setTextColor(...DARK_TEXT);
-    const crops = data.crops.length ? data.crops : [{ name: '', sowingMonth: '', harvestMonth: '' }];
-    crops.forEach((crop, i) => {
-        if (i % 2 === 0) { doc.setFillColor(...ROW_ALT); doc.rect(ML, y, CW, rowH, 'F'); }
-        doc.setDrawColor(...BORDER_GREY); doc.setLineWidth(0.25); doc.rect(ML, y, CW, rowH);
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
-        doc.text((i + 1) + '. ' + (crop.name || ''), c1 + 2, y + 4.7);
-        doc.text(crop.sowingMonth || '', c2 + 2, y + 4.7);
-        doc.text(crop.harvestMonth || '', c3 + 2, y + 4.7);
-        y += rowH;
-    }); y += 2;
-
-    // ════════════════════════════════
-    // SECTION 6 — Previous Experience
-    // ════════════════════════════════
-    y = secHeader('6. Poorv Anubhav (Previous Experience)', y);
-    doc.setFillColor(...ROW_ALT); doc.rect(ML, y, CW, rowH, 'F');
-    doc.setDrawColor(...BORDER_GREY); doc.setLineWidth(0.25); doc.rect(ML, y, CW, rowH);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...GREY_TEXT);
-    doc.text('Kya aapne pehle Aushadhiya Fasal ugaai hai?', ML + 2, y + 4.7);
-    doc.setFont('helvetica', 'normal'); doc.setTextColor(...DARK_TEXT);
-    doc.text(data.previousMedicinal || '—', ML + 83, y + 4.7);
-    y += rowH;
-    if (data.previousMedicinal === 'हाँ' && data.prevExpDescription) {
-        const lines = doc.splitTextToSize(data.prevExpDescription, CW - 6);
-        const h = lines.length * 4 + 6;
-        doc.setFillColor(...LIGHT_GREEN);
-        doc.rect(ML, y, CW, h, 'F');
-        doc.setDrawColor(...BORDER_GREY); doc.rect(ML, y, CW, h);
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...DARK_TEXT);
-        doc.text(lines, ML + 3, y + 4.5);
-        y += h;
-    }
-    y += 2;
-
-    // ════════════════════════════════
-    // SECTION 7 — Terms & Conditions
-    // ════════════════════════════════
-    y = secHeader('7. Niyam Evam Shartein (Terms & Conditions)', y);
-    const termsText = 'Main yah ghoshit karta/karti hun ki di gayi sabhi jaankaari satya hai. Main company ke nirdeshanusar kheti karunga/karungi aur gunvatta maankon ka paalan karunga/karungi. Utpaadit Aushadhiya Fasal ko prathamikta se company ko bechunga/bechungi. Yadi koi jaankaari galat payi jaati hai, to panjikaran nirasht kiya ja sakta hai.';
-    const tLines = doc.splitTextToSize(termsText, CW - 14);
-    const tH = tLines.length * 4.8 + 8;
-    doc.setFillColor(248, 254, 248);
-    doc.setDrawColor(...MID_GREEN);
-    doc.setLineWidth(0.5);
-    doc.rect(ML, y, CW, tH, 'FD');
-    // Left accent
-    doc.setFillColor(...MID_GREEN);
-    doc.rect(ML, y, 2, tH, 'F');
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...GREY_TEXT);
-    doc.text(tLines, ML + 5, y + 5);
-    y += tH + 3;
-
-    // ════════════════════════════════
-    // SECTION 8 — Signatures
-    // ════════════════════════════════
-    y = secHeader('8. Hastaakshar (Signatures)', y);
-    y += 4;
-    const sigW = (CW - 8) / 2;
-    const sigH = 38; // increased height to fill page
-
-    doc.setFillColor(...LIGHT_GREEN);
-    doc.setDrawColor(...MID_GREEN);
-    doc.setLineWidth(0.4);
-    doc.roundedRect(ML, y, sigW, sigH, 1.5, 1.5, 'FD');
-    doc.roundedRect(ML + sigW + 8, y, sigW, sigH, 1.5, 1.5, 'FD');
-
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...GREY_TEXT);
-    doc.text('Naam: ' + data.fullName, ML + 3, y + sigH - 8);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
-    doc.setDrawColor(...ACCENT_GOLD); doc.setLineWidth(0.5);
-    doc.line(ML + sigW * 0.15, y + sigH - 11, ML + sigW * 0.85, y + sigH - 11);
-    doc.line(ML + sigW + 8 + sigW * 0.15, y + sigH - 11, ML + sigW + 8 + sigW * 0.85, y + sigH - 11);
-
-    doc.setTextColor(...GREY_TEXT);
-    doc.text('Kisan Hastaakshar / Angutha Nishan', ML + sigW / 2, y + sigH + 5, { align: 'center' });
-    doc.text('Company Pratinidhi', ML + sigW + 8 + sigW / 2, y + sigH + 5, { align: 'center' });
-
-    // ════════════════════════════════
-    // FOOTER BAND — pinned to bottom of A4
-    // ════════════════════════════════
-    doc.setFillColor(...DARK_GREEN);
-    doc.rect(0, H - 10, W, 10, 'F');
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(0, H - 0.8, W, 0.8, 'F');
-    doc.setTextColor(...WHITE);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
-    doc.text('Submitted: ' + data.submittedAt + '   |   Reg No: ' + data.regNumber, W / 2, H - 3.8, { align: 'center' });
-
-    // ════════════════════════════════
-    // PAGE 2 — Terms & Conditions
-    // ════════════════════════════════
-    doc.addPage();
-    let y2 = 0;
-
-    // Page 2 Header
-    doc.setFillColor(...DARK_GREEN);
-    doc.rect(0, 0, W, 28, 'F');
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(0, 0, W, 1.2, 'F');
-    doc.setTextColor(...WHITE);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(15);
-    doc.text('AUSHADHIYOG PRIVATE LIMITED', W / 2, 11, { align: 'center' });
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(220, 215, 190);
-    doc.text('Terms & Conditions  |  Niyam Evam Shartein', W / 2, 18.5, { align: 'center' });
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(0, 26.5, W, 0.9, 'F');
-    y2 = 34;
-
-    // Page heading
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.setTextColor(...DARK_GREEN);
-    doc.text('Terms & Condition', W / 2, y2, { align: 'center' });
-    y2 += 7;
-
-    // Company sub-heading
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.setTextColor(...MID_GREEN);
-    doc.text('Aushadhiyog Pvt. Ltd.', W / 2, y2, { align: 'center' });
-    y2 += 8;
-
-    // Gold divider
-    doc.setDrawColor(...ACCENT_GOLD);
-    doc.setLineWidth(0.7);
-    doc.line(ML, y2, W - MR, y2);
-    y2 += 6;
-
-    // T&C numbered clauses
-    const clauses = [
-        { num: '1.', head: 'Panjikaran (Registration):', body: 'Kisan dvara di gayi jaankari sahi honi chahiye; galat paye jane par panjikaran radd kiya ja sakta hai.' },
-        { num: '2.', head: 'Kheti (Farming):', body: 'Kisan company ke takneeki margadarshan ka paalan karne ka prayas karega; antim nirnay kisan ka hoga.' },
-        { num: '3.', head: 'Gunvatta (Quality):', body: 'Utpad nirdharit gunvatta maankon ke anusar hona chahiye; anyatha company khareed se inkaar kar sakti hai.' },
-        { num: '4.', head: 'Khareed evam Mulya (Purchase & Price):', body: 'Khareed aur mulya parasparik sahemati va baazar sthiti ke anusar tay honge.' },
-        { num: '5.', head: 'Bhugtan (Payment):', body: 'Svikrit utpad ka bhugtan nirdharit samay mein bank transfer se kiya jaega.' },
-        { num: '6.', head: 'Data Upyog (Data Usage):', body: 'Kisan ki jaankari keval vyavsayik uddeshyon ke liye upyog hogi; bina anumati andhikarit saajha nahi kiya jaega.' },
-        { num: '7.', head: 'Jokhim (Risk):', body: 'Kheti se jude praakritik jokhim (mausam, keet aadi) kisan ke honge.' },
-        { num: '8.', head: 'Samaapti (Termination):', body: 'Koi bhi paksha poorva soochna dekar samjhauta samaapt kar sakta hai.' },
-        { num: '9.', head: 'Vivaad (Dispute):', body: 'Vivaad ka samadhan aapasi sahemati se, anyatha sthaniya nyaayaalay mein hoga.' },
-    ];
-
-    clauses.forEach((c, i) => {
-        const isAlt = i % 2 === 0;
-        if (isAlt) { doc.setFillColor(...ROW_ALT); }
-        else { doc.setFillColor(...WHITE); }
-
-        // Measure height
-        const bodyLines = doc.splitTextToSize(c.body, CW - 28);
-        const rowHeight = bodyLines.length * 4.5 + 9;
-
-        doc.rect(ML, y2, CW, rowHeight, 'F');
-        doc.setDrawColor(...BORDER_GREY);
-        doc.setLineWidth(0.2);
-        doc.rect(ML, y2, CW, rowHeight);
-
-        // Number
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(9);
-        doc.setTextColor(...DARK_GREEN);
-        doc.text(c.num, ML + 2.5, y2 + 6);
-
-        // Heading
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.5);
-        doc.setTextColor(...MID_GREEN);
-        doc.text(c.head, ML + 9, y2 + 6);
-
-        // Body text
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(...DARK_TEXT);
-        doc.text(bodyLines, ML + 9, y2 + 11.5);
-
-        y2 += rowHeight;
-    });
-
-    y2 += 6;
-
-    // Gold divider before declaration
-    doc.setDrawColor(...ACCENT_GOLD);
-    doc.setLineWidth(0.5);
-    doc.line(ML, y2, W - MR, y2);
-    y2 += 6;
-
-    // Declaration heading
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.setTextColor(...DARK_GREEN);
-    doc.text('Ghoshana (Declaration):', ML, y2);
-    y2 += 6;
-
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...DARK_TEXT);
-    doc.text('Main uprokt niyam evam sharton ko padhkar sahmat hun.', ML, y2);
-    y2 += 10;
-
-    // Signature line
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...GREY_TEXT);
-    doc.text('Kisan Hastaakshar: _______________________', ML, y2);
-    doc.text('Tithi: ___/___/_______', ML + 110, y2);
-
-    // Page 2 footer band
-    doc.setFillColor(...DARK_GREEN);
-    doc.rect(0, H - 10, W, 10, 'F');
-    doc.setFillColor(...ACCENT_GOLD);
-    doc.rect(0, H - 0.8, W, 0.8, 'F');
-    doc.setTextColor(...WHITE);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
-    doc.text('Aushadhiyog Pvt. Ltd.  |  Reg No: ' + data.regNumber, W / 2, H - 3.8, { align: 'center' });
-
-    return doc.output('blob');
-}
-
-// ==========================================
-// DOWNLOAD PDF
-// ==========================================
-async function downloadPDFPreview() {
+  function persistDraft() {
     try {
-        const formData = collectFormData();
-        const pdfBlob = await generatePDF(formData);
-        const url = URL.createObjectURL(pdfBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Kisan_Registration_${formData.regNumber}.pdf`;
-        a.click();
-        URL.revokeObjectURL(url);
-    } catch (e) {
-        showNotification('PDF download mein error: ' + e.message, 'error');
+      const values = {};
+      [...form.elements].forEach((field) => {
+        if (!field.name) return;
+        if (field.type === 'checkbox' || field.type === 'radio') {
+          if (!values[field.name]) values[field.name] = [];
+          if (field.checked) values[field.name].push(field.value);
+        } else if (!['submit', 'button'].includes(field.type) && !['productName', 'productForm', 'productQuantity', 'productFrequency'].includes(field.name)) values[field.name] = field.value;
+      });
+      values.products = [...document.querySelectorAll('.product-row')].map((row) => ({ name: row.querySelector('[name="productName"]').value, form: row.querySelector('[name="productForm"]').value, quantity: row.querySelector('[name="productQuantity"]').value, frequency: row.querySelector('[name="productFrequency"]').value }));
+      values.currentStep = currentStep;
+      storageSet(DRAFT_KEY, JSON.stringify(values));
+    } catch (error) { /* Private browsing or a full storage quota should not block form use. */ }
+  }
+
+  function restoreDraft() {
+    try {
+      const saved = JSON.parse(storageGet(DRAFT_KEY) || 'null');
+      if (!saved) return;
+      Object.entries(saved).forEach(([name, value]) => {
+        if (name === 'products' || name === 'currentStep') return;
+        const fields = [...form.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
+        fields.forEach((field) => {
+          if (field.type === 'checkbox' || field.type === 'radio') field.checked = Array.isArray(value) && value.includes(field.value);
+          else if (typeof value === 'string') field.value = value;
+        });
+      });
+      if (Array.isArray(saved.products) && saved.products.length) {
+        document.getElementById('productRows').replaceChildren();
+        saved.products.slice(0, 6).forEach((item) => addProductRow(item));
+      }
+      currentStep = Math.min(TOTAL_STEPS, Math.max(1, Number(saved.currentStep) || 1));
+    } catch (error) { try { localStorage.removeItem(DRAFT_KEY); } catch (storageError) { /* Ignore unavailable storage. */ } }
+  }
+
+  document.querySelectorAll('.language-btn').forEach((button) => button.addEventListener('click', () => applyLanguage(button.dataset.lang)));
+  const brochureModal = document.getElementById('brochureModal');
+  const brochureBackdrop = document.getElementById('brochureBackdrop');
+  const closeBrochure = () => {
+    brochureModal.classList.remove('open');
+    brochureModal.setAttribute('aria-hidden', 'true');
+    brochureBackdrop.classList.remove('open');
+    document.body.style.overflow = '';
+  };
+  document.getElementById('openBrochure').addEventListener('click', (event) => {
+    event.preventDefault();
+    brochureModal.classList.add('open');
+    brochureModal.setAttribute('aria-hidden', 'false');
+    brochureBackdrop.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    document.getElementById('closeBrochure').focus();
+  });
+  document.getElementById('closeBrochure').addEventListener('click', closeBrochure);
+  brochureBackdrop.addEventListener('click', closeBrochure);
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && brochureModal.classList.contains('open')) closeBrochure(); });
+  document.getElementById('addProduct').addEventListener('click', () => {
+    addProductRow();
+    persistDraft();
+    document.querySelector('.product-row:last-child [name="productName"]').focus();
+  });
+  document.getElementById('nextStep').addEventListener('click', () => {
+    if (!validateStep(currentStep)) return;
+    currentStep = Math.min(TOTAL_STEPS, currentStep + 1);
+    updateStepUI();
+    persistDraft();
+    document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.getElementById('prevStep').addEventListener('click', () => {
+    currentStep = Math.max(1, currentStep - 1);
+    updateStepUI();
+    document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.querySelectorAll('.step-tab').forEach((tab) => tab.addEventListener('click', () => {
+    const target = Number(tab.dataset.stepTarget);
+    if (target <= currentStep) {
+      currentStep = target;
+      updateStepUI();
+      persistDraft();
+      document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-}
+  }));
+  form.addEventListener('input', persistDraft);
+  form.addEventListener('change', persistDraft);
 
-// ==========================================
-// Secure delivery is intentionally disabled: browser-side Telegram credentials
-// exposed registration PDFs and personal data. Configure a server-side endpoint
-// with secrets stored outside this public repository before re-enabling delivery.
-async function sendPDFToTelegram() {
-    throw new Error('Registration delivery is temporarily unavailable. Please contact the site administrator; no submission was sent.');
-}
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    for (let step = 1; step <= TOTAL_STEPS; step++) {
+      currentStep = step;
+      updateStepUI();
+      if (!validateStep(step)) {
+        document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    updateRecordId();
+    persistDraft();
+    document.getElementById('recordReady').hidden = false;
+    showToast(TEXT[language].generic);
+    document.getElementById('recordReady').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 
-// NOTIFICATION
-// ==========================================
-function showNotification(message, type = 'info') {
-    const notification = document.createElement('div');
-    notification.className = `fixed top-4 right-4 z-50 px-6 py-4 rounded-xl shadow-xl transform transition-all duration-300 text-white max-w-xs`;
-    notification.style.background = type === 'success' ? '#16a34a' : type === 'error' ? '#dc2626' : '#2563eb';
-    notification.style.transform = 'translateX(500px)';
-    notification.textContent = message;
-    document.body.appendChild(notification);
-    setTimeout(() => { notification.style.transform = 'translateX(0)'; }, 10);
-    setTimeout(() => {
-        notification.style.transform = 'translateX(500px)';
-        setTimeout(() => { if (document.body.contains(notification)) document.body.removeChild(notification); }, 300);
-    }, 5000);
-}
+  document.getElementById('downloadRecord').addEventListener('click', () => {
+    const record = collectRecord();
+    const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${record.recordId || 'buyer-interest-record'}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast(TEXT[language].saved);
+  });
+  document.getElementById('printRecord').addEventListener('click', () => {
+    makePrintRecord(collectRecord());
+    document.body.classList.add('printing');
+    window.print();
+    setTimeout(() => document.body.classList.remove('printing'), 800);
+  });
+  document.getElementById('editRecord').addEventListener('click', () => {
+    document.getElementById('recordReady').hidden = true;
+    currentStep = 1;
+    updateStepUI();
+    document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  document.getElementById('recordDate').value = dateToday();
+  document.getElementById('recordId').value = makeRecordId();
+  addProductRow();
+  restoreDraft();
+  updateRecordId();
+  applyLanguage(language);
+})();
