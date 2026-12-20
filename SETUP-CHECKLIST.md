@@ -50,26 +50,16 @@ web3formsKey: 'YOUR_ACCESS_KEY_HERE',
 
 **Set these in Supabase Edge Function Secrets, not in website source code:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 
-**Chat ID kaise nikale:**
-
-Method 1 (Easy):
-1. Telegram me `@userinfobot` search karo
-2. `/start` bhejo
-3. Chat ID mil jayega
-
-Method 2 (API):
-1. Browser me ye URL kholo (apna bot token daalo):
-   `https://api.telegram.org/botYOUR_BOT_TOKEN/getUpdates`
-2. Response me `"chat":{"id":123456}` dhundo
-3. Wahi tumhara Chat ID hai
+**Chat ID:** Bot ko apne intended group me add karke ek test message bhejein; Bot API `getUpdates` se group chat ka numeric ID dekhein. Token ko browser URL, source code, ya chat me paste na karein.
 
 ---
 
 ### 4️⃣ Supabase Submission Setup
-- [ ] Supabase project is connected and the `buyer-submit` Edge Function is deployed
+- [ ] `buyer-submit` (Buyer records) and `registration-pdf` (Farmer/Collector PDFs) Edge Functions are deployed in this project
 - [ ] In Supabase Dashboard → Edge Functions → Secrets, set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
-- [ ] Never put the Telegram bot token in frontend JavaScript or commit it to GitHub
+- [ ] Keep Telegram credentials out of every frontend file and GitHub repository
 - [ ] Rotate the old bot token with @BotFather if it has ever been committed publicly
+- [ ] For local Edge Function testing, use the ignored `.env.local` in this repository root; never commit it
 
 ### 5️⃣ GitHub Repository Setup (5 minutes)
 - [ ] GitHub par login kiya
