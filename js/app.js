@@ -92,7 +92,7 @@
   function applyLanguage(nextLanguage) {
     language = nextLanguage === 'hi' ? 'hi' : 'en';
     document.documentElement.lang = language;
-    document.title = language === 'hi' ? 'खरीदार रुचि एवं संपर्क | Aushadhiyog' : 'Buyer Interest & Engagement | Aushadhiyog';
+    document.title = language === 'hi' ? 'क्रेता आशय पत्र' : "Buyer's LOI";
     document.body.classList.toggle('lang-hi', language === 'hi');
     storageSet(LANG_KEY, language);
     document.querySelectorAll('[data-hi-placeholder]').forEach((node) => {
