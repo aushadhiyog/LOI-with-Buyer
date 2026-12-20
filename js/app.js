@@ -33,10 +33,10 @@
   };
   const TEXT = {
     hi: {
-      channel: 'कम से कम एक संपर्क माध्यम चुनें।', category: 'कम से कम एक व्यावसायिक श्रेणी चुनें।', product: 'कम से कम एक उत्पाद का नाम भरें।', productComplete: 'हर शुरू की गई उत्पाद पंक्ति में नाम, स्वरूप, मात्रा और खरीद आवृत्ति भरें।', status: 'वर्तमान स्थिति चुनें।', signature: 'दोनों पक्षों के नाम और हस्ताक्षर की पुष्टि भरें।', required: 'कृपया इस चरण के आवश्यक फील्ड पूरे करें।', invalid: 'कृपया सही फॉर्मेट में जानकारी भरें।', saved: 'रिकॉर्ड आपके डिवाइस पर डाउनलोड हो गया।', maxProducts: 'अधिकतम 6 उत्पाद जोड़े जा सकते हैं।', oneProduct: 'कम से कम एक उत्पाद पंक्ति आवश्यक है।', generic: 'रिकॉर्ड तैयार है। इसे डाउनलोड या प्रिंट करें।'
+      channel: 'कम से कम एक संपर्क माध्यम चुनें।', category: 'कम से कम एक व्यावसायिक श्रेणी चुनें।', response: 'कम से कम एक प्रतिक्रिया चुनें।', followup: 'अगला कदम, अगली संपर्क तिथि और जिम्मेदार प्रतिनिधि भरें।', product: 'कम से कम एक उत्पाद का नाम भरें।', productComplete: 'हर शुरू की गई उत्पाद पंक्ति में नाम, स्वरूप, मात्रा और खरीद आवृत्ति भरें।', status: 'वर्तमान स्थिति चुनें।', signature: 'दोनों पक्षों के नाम और हस्ताक्षर की पुष्टि भरें।', required: 'कृपया इस चरण के आवश्यक फील्ड पूरे करें।', invalid: 'कृपया सही फॉर्मेट में जानकारी भरें।', saved: 'रिकॉर्ड आपके डिवाइस पर डाउनलोड हो गया।', maxProducts: 'अधिकतम 6 उत्पाद जोड़े जा सकते हैं।', oneProduct: 'कम से कम एक उत्पाद पंक्ति आवश्यक है।', generic: 'रिकॉर्ड तैयार है। इसे डाउनलोड या प्रिंट करें।'
     },
     en: {
-      channel: 'Select at least one contact channel.', category: 'Select at least one business category.', product: 'Enter at least one product name.', productComplete: 'For each started product row, enter the name, form, quantity and purchase frequency.', status: 'Select the current status.', signature: 'Enter the names and typed acknowledgement for both representatives.', required: 'Please complete the required fields in this section.', invalid: 'Please enter the information in a valid format.', saved: 'The record has been downloaded to your device.', maxProducts: 'You can add up to 6 products.', oneProduct: 'At least one product row is required.', generic: 'Your record is ready to download or print.'
+      channel: 'Select at least one contact channel.', category: 'Select at least one business category.', response: 'Select at least one response.', followup: 'Enter a next action, next contact date and responsible representative.', product: 'Enter at least one product name.', productComplete: 'For each started product row, enter the name, form, quantity and purchase frequency.', status: 'Select the current status.', signature: 'Enter the names and typed acknowledgement for both representatives.', required: 'Please complete the required fields in this section.', invalid: 'Please enter the information in a valid format.', saved: 'The record has been downloaded to your device.', maxProducts: 'You can add up to 6 products.', oneProduct: 'At least one product row is required.', generic: 'Your record is ready to download or print.'
     }
   };
 
@@ -49,11 +49,6 @@
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   };
-  const makeRecordId = () => {
-    const tail = (window.crypto && crypto.randomUUID ? crypto.randomUUID().replaceAll('-', '').slice(0, 6) : Math.random().toString(36).slice(2, 8)).toUpperCase();
-    return `AUS-BIR-${new Date().getFullYear()}-${tail}`;
-  };
-
   function applyLanguage(nextLanguage) {
     language = nextLanguage === 'hi' ? 'hi' : 'en';
     document.documentElement.lang = language;
@@ -121,6 +116,7 @@
       }
       row.remove();
       updateProductRows();
+      updateStepUI();
       persistDraft();
     });
     updateProductRows();
@@ -160,9 +156,12 @@
     document.querySelectorAll('.step-tab').forEach((tab) => {
       const number = Number(tab.dataset.stepTarget);
       const active = number === currentStep;
+      const complete = isStepComplete(number);
       tab.classList.toggle('active', active);
-      tab.classList.toggle('done', number < currentStep);
-      tab.disabled = number > currentStep;
+      tab.classList.toggle('done', complete);
+      tab.classList.toggle('incomplete', !complete);
+      tab.disabled = false;
+      tab.setAttribute('aria-invalid', String(!complete));
       if (active) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
     });
     document.getElementById('progressBar').style.width = `${(currentStep / TOTAL_STEPS) * 100}%`;
@@ -172,8 +171,40 @@
     document.getElementById('reviewBtn').hidden = currentStep !== TOTAL_STEPS;
   }
 
+  function isStepComplete(step) {
+    const section = document.querySelector(`.form-step[data-step="${step}"]`);
+    if (!section) return false;
+    const value = (name) => (section.querySelector(`[name="${name}"]`)?.value || '').trim();
+    const checked = (name) => Boolean(section.querySelector(`[name="${name}"]:checked`));
+    const controlsValid = [...section.querySelectorAll('input,select,textarea')]
+      .filter((field) => field.value && field.type !== 'checkbox' && field.type !== 'radio')
+      .every((field) => field.checkValidity());
+    if (!controlsValid) return false;
+    if (step === 1) {
+      const phone = section.querySelector('[name="phone"]');
+      const digits = phone ? phone.value.replace(/\D/g, '').length : 0;
+      return Boolean(document.getElementById('recordDate').value && value('buyerName') && value('location') && value('contactPerson') && digits >= 10 && digits <= 15 && phone.checkValidity() && form.querySelector('[name="channel"]:checked') && checked('category'));
+    }
+    if (step === 2) {
+      const rows = [...document.querySelectorAll('.product-row')];
+      const started = rows.filter((row) => [...row.querySelectorAll('input,select')].some((field) => field.value.trim()));
+      return Boolean(started.length && rows[0]?.querySelector('[name="productName"]').value.trim() && started.every((row) => row.querySelector('[name="productName"]').value.trim() && row.querySelector('[name="productForm"]').value && row.querySelector('[name="productQuantity"]').value.trim() && row.querySelector('[name="productFrequency"]').value));
+    }
+    if (step === 3) return checked('response') && checked('status');
+    if (step === 4) return checked('nextAction') && Boolean(value('nextContactDate') && value('responsibleRep'));
+    if (step === 5) return checked('acknowledged') && Boolean(value('companyRep') && value('companySignature') && value('buyerRep') && value('buyerSignature'));
+    return false;
+  }
+
   function validateStep(step) {
     const section = document.querySelector(`.form-step[data-step="${step}"]`);
+    for (const field of section.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]),select,textarea')) {
+      if (field.value && !field.checkValidity()) {
+        showToast(TEXT[language].invalid, true);
+        field.focus();
+        return false;
+      }
+    }
     const requiredFields = [...section.querySelectorAll('input[required],select[required],textarea[required]')];
     for (const field of requiredFields) {
       if (field.type === 'radio') {
@@ -229,6 +260,22 @@
         return false;
       }
     }
+    if (step === 3 && !section.querySelector('[name="response"]:checked')) {
+      showToast(TEXT[language].response, true);
+      section.querySelector('[name="response"]').focus();
+      return false;
+    }
+    if (step === 4) {
+      const missingAction = !section.querySelector('[name="nextAction"]:checked');
+      const missingDate = !section.querySelector('[name="nextContactDate"]').value;
+      const missingRep = !section.querySelector('[name="responsibleRep"]').value.trim();
+      if (missingAction || missingDate || missingRep) {
+        showToast(TEXT[language].followup, true);
+        const focusTarget = missingAction ? section.querySelector('[name="nextAction"]') : missingDate ? section.querySelector('[name="nextContactDate"]') : section.querySelector('[name="responsibleRep"]');
+        focusTarget.focus();
+        return false;
+      }
+    }
     if (step === 2) {
       const rows = [...document.querySelectorAll('.product-row')];
       const filledRows = rows.filter((row) => [...row.querySelectorAll('input,select')].some((field) => field.value.trim()));
@@ -250,13 +297,6 @@
       }
     }
     return true;
-  }
-
-  function updateRecordId() {
-    let id = document.getElementById('recordId').value;
-    if (!id) id = makeRecordId();
-    document.getElementById('recordId').value = id;
-    document.getElementById('recordNumber').textContent = id;
   }
 
   function collectRecord() {
@@ -298,9 +338,9 @@
       header: 'AUSHADHIYOG PVT. LTD.', subtitle: 'Business Engagement & Buyer Interest Record', buyer: 'Buyer / organisation details', products: 'Products & potential demand', product: 'Product', form: 'Form', quantity: 'Estimated quantity', frequency: 'Purchase frequency', quality: 'Quality / technical specifications', interest: 'Buyer interest & current status', response: 'Response', status: 'Current status', notes: 'Brief notes', follow: 'Next steps (follow-up)', action: 'Next action', date: 'Next contact date', rep: 'Responsible representative', declaration: 'Declaration & sign-off', noPo: 'This record is only for noting a business conversation and preliminary interest; it is not a purchase order or binding commitment.', buyerRep: 'Buyer representative', companyRep: 'Company representative (Aushadhiyog)', contact: 'Contact person', company: 'Organisation / company', city: 'Location / city', category: 'Category', phone: 'Mobile', email: 'Email', designation: 'Designation', record: 'Record number', channel: 'Contact channel', dateLabel: 'Record date', signature: 'Typed acknowledgement', disclaimer: 'Preliminary interest record—not a purchase order.'
     };
     const rows = data.products.map((item, index) => `<tr><td>${index + 1}</td><td>${printableValue(item.name)}</td><td>${printableValue(oneValue('form', item.form))}</td><td>${printableValue(item.estimatedQuantity)}</td><td>${printableValue(oneValue('frequency', item.purchaseFrequency))}</td></tr>`).join('');
-    document.getElementById('printRecord').innerHTML = `
+    document.getElementById('printRecordContent').innerHTML = `
       <div class="print-head"><h1>${labels.header}</h1><p>${labels.subtitle}</p><p>Sabour, Bhagalpur, Bihar · aushadhiyog@gmail.com · +91 70040 70520</p></div>
-      <div class="print-meta"><div><b>${labels.dateLabel}:</b> ${printableValue(data.recordDate)}</div><div><b>${labels.record}:</b> ${printableValue(data.recordId)}</div><div><b>${labels.channel}:</b> ${printableValue(translateValues('channel', data.channel))}</div></div>
+      <div class="print-meta"><div><b>${labels.dateLabel}:</b> ${printableValue(data.recordDate)}</div><div><b>${labels.record}:</b> ${escapeHTML(data.recordId || '')}</div><div><b>${labels.channel}:</b> ${printableValue(translateValues('channel', data.channel))}</div></div>
       <h2 class="print-title">1. ${labels.buyer}</h2><div class="print-meta"><div><b>${labels.company}:</b> ${printableValue(data.buyerName)}</div><div><b>${labels.city}:</b> ${printableValue(data.location)}</div><div><b>${labels.category}:</b> ${printableValue(translateValues('category', data.category))}${data.otherCategory ? ` · ${printableValue(data.otherCategory)}` : ''}</div><div><b>${labels.contact}:</b> ${printableValue(data.contactPerson)}${data.designation ? ` · ${printableValue(data.designation)}` : ''}</div><div><b>${labels.phone}:</b> ${printableValue(data.phone)}</div><div><b>${labels.email}:</b> ${printableValue(data.email)}</div></div>
       <h2 class="print-title">2. ${labels.products}</h2><table><thead><tr><th>#</th><th>${labels.product}</th><th>${labels.form}</th><th>${labels.quantity}</th><th>${labels.frequency}</th></tr></thead><tbody>${rows}</tbody></table><p><b>${labels.quality}:</b> ${printableValue(data.qualityRequirements)}</p>
       <h2 class="print-title">3. ${labels.interest}</h2><p><b>${labels.response}:</b> ${printableValue(translateValues('response', data.response))}</p><p><b>${labels.status}:</b> ${printableValue(oneValue('status', data.status))}</p><p><b>${labels.notes}:</b> ${printableValue(data.notes)}</p>
@@ -337,6 +377,8 @@
           else if (typeof value === 'string') field.value = value;
         });
       });
+      const recordNumber = document.getElementById('recordId');
+      if (/^AUS-BIR-\d{4}-[A-Z0-9]{6}$/.test(recordNumber.value)) recordNumber.value = '';
       if (Array.isArray(saved.products) && saved.products.length) {
         document.getElementById('productRows').replaceChildren();
         saved.products.slice(0, 6).forEach((item) => addProductRow(item));
@@ -367,11 +409,11 @@
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && brochureModal.classList.contains('open')) closeBrochure(); });
   document.getElementById('addProduct').addEventListener('click', () => {
     addProductRow();
+    updateStepUI();
     persistDraft();
     document.querySelector('.product-row:last-child [name="productName"]').focus();
   });
   document.getElementById('nextStep').addEventListener('click', () => {
-    if (!validateStep(currentStep)) return;
     currentStep = Math.min(TOTAL_STEPS, currentStep + 1);
     updateStepUI();
     persistDraft();
@@ -383,16 +425,14 @@
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.querySelectorAll('.step-tab').forEach((tab) => tab.addEventListener('click', () => {
-    const target = Number(tab.dataset.stepTarget);
-    if (target <= currentStep) {
-      currentStep = target;
-      updateStepUI();
-      persistDraft();
-      document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    currentStep = Number(tab.dataset.stepTarget);
+    updateStepUI();
+    persistDraft();
+    document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
-  form.addEventListener('input', persistDraft);
-  form.addEventListener('change', persistDraft);
+  const onFormChange = () => { updateStepUI(); persistDraft(); };
+  form.addEventListener('input', onFormChange);
+  form.addEventListener('change', onFormChange);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -404,7 +444,6 @@
         return;
       }
     }
-    updateRecordId();
     persistDraft();
     document.getElementById('recordReady').hidden = false;
     showToast(TEXT[language].generic);
@@ -424,7 +463,7 @@
     URL.revokeObjectURL(url);
     showToast(TEXT[language].saved);
   });
-  document.getElementById('printRecord').addEventListener('click', () => {
+  document.getElementById('printButton').addEventListener('click', () => {
     makePrintRecord(collectRecord());
     document.body.classList.add('printing');
     window.print();
@@ -438,9 +477,8 @@
   });
 
   document.getElementById('recordDate').value = dateToday();
-  document.getElementById('recordId').value = makeRecordId();
   addProductRow();
   restoreDraft();
-  updateRecordId();
+  updateStepUI();
   applyLanguage(language);
 })();

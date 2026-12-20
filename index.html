@@ -60,7 +60,7 @@
       <form id="buyerForm" novalidate>
       <div class="record-meta">
         <label class="meta-field"><span data-hi="तिथि" data-en="Record date">Record date</span><input id="recordDate" name="recordDate" type="date" required></label>
-        <div class="meta-field"><span data-hi="अभिलेख संख्या" data-en="Record number">Record number</span><strong id="recordNumber">—</strong><input id="recordId" name="recordId" type="hidden"></div>
+        <label class="meta-field"><span data-hi="अभिलेख संख्या" data-en="Record number">Record number</span><input id="recordId" name="recordId" type="text" maxlength="80" autocomplete="off" placeholder="" aria-label="Record number" data-hi-aria-label="अभिलेख संख्या"></label>
         <fieldset class="meta-field channel-field"><legend data-hi="संपर्क माध्यम" data-en="Contact channel">Contact channel</legend>
           <label class="check-option"><input type="checkbox" name="channel" value="in-person"><span data-hi="व्यक्तिगत" data-en="In person">In person</span></label>
           <label class="check-option"><input type="checkbox" name="channel" value="phone"><span data-hi="फोन" data-en="Phone">Phone</span></label>
@@ -170,7 +170,7 @@
 
       <section id="recordReady" class="record-ready" hidden aria-live="polite">
         <div class="ready-icon" aria-hidden="true">✓</div><div><h3 data-hi="आपका अभिलेख तैयार है" data-en="Your record is ready">Your record is ready</h3><p data-hi="आप इसे JSON फाइल के रूप में डाउनलोड कर सकते हैं या प्रिंट करके PDF के रूप में सेव कर सकते हैं।" data-en="Download it as a JSON file, or print and save it as a PDF.">Download it as a JSON file, or print and save it as a PDF.</p></div>
-        <div class="ready-actions"><button type="button" class="button button-primary" id="downloadRecord"><span aria-hidden="true">↓</span><span data-hi="रिकॉर्ड डाउनलोड करें" data-en="Download record">Download record</span></button><button type="button" class="button button-outline" id="printRecord"><span aria-hidden="true">▤</span><span data-hi="प्रिंट / PDF सेव करें" data-en="Print / save PDF">Print / save PDF</span></button><button type="button" class="text-button" id="editRecord" data-hi="फॉर्म में वापस जाएं" data-en="Back to form">Back to form</button></div>
+        <div class="ready-actions"><button type="button" class="button button-primary" id="downloadRecord"><span aria-hidden="true">↓</span><span data-hi="रिकॉर्ड डाउनलोड करें" data-en="Download record">Download record</span></button><button type="button" class="button button-outline" id="printButton"><span aria-hidden="true">▤</span><span data-hi="प्रिंट / PDF सेव करें" data-en="Print / save PDF">Print / save PDF</span></button><button type="button" class="text-button" id="editRecord" data-hi="फॉर्म में वापस जाएं" data-en="Back to form">Back to form</button></div>
       </section>
     </section>
 
@@ -190,6 +190,6 @@
   </div>
   <div id="brochureBackdrop" class="brochure-backdrop" aria-hidden="true"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <div id="printRecord" class="print-record" aria-hidden="true"></div>
+  <div id="printRecordContent" class="print-record" aria-hidden="true"></div>
 </body>
 </html>
