@@ -47,3 +47,25 @@ main{max-width:1080px;padding:14px 26px 42px}
   .category-grid .choice-card{min-height:36px;gap:6px;padding:6px 8px;font-size:10px}
   .category-grid .choice-card input{width:13px;height:13px;min-width:13px;max-width:13px;min-height:13px;flex:0 0 13px}
 }
+
+/* Buyer footer: Farmer's structured three-column layout with sourcing-focused content. */
+.buyer-footer{position:relative;overflow:hidden;margin-top:38px;color:#edf3ee;background:linear-gradient(160deg,#10241c 0%,#1c3d32 56%,#12291f 100%);box-shadow:0 -4px 28px rgba(20,35,27,.14)}
+.buyer-footer-accent{height:2px;background:linear-gradient(90deg,transparent 0%,rgba(189,157,93,.22) 16%,rgba(210,185,128,.78) 50%,rgba(189,157,93,.22) 84%,transparent 100%)}
+.buyer-footer-inner{max-width:1080px;margin:0 auto;padding:42px 26px 0}
+.buyer-footer-grid{display:grid;grid-template-columns:1.45fr .9fr 1fr;gap:48px;padding-bottom:32px;border-bottom:1px solid rgba(255,255,255,.12)}
+.buyer-brand-lockup{display:flex;align-items:center;gap:12px}
+.buyer-brand-lockup img{width:44px;height:44px;object-fit:contain;padding:3px;border-radius:50%;background:#fff}
+.buyer-brand-lockup strong{display:block;color:#fff;font-size:17px;font-weight:700;letter-spacing:-.025em}
+.buyer-brand-lockup span{display:block;margin-top:2px;color:rgba(255,255,255,.58);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.buyer-footer-kicker{margin:20px 0 8px;color:#d2b980;font-size:9px;font-weight:700;letter-spacing:.15em;text-transform:uppercase}
+.buyer-footer-copy{max-width:300px;margin:0;color:rgba(239,244,240,.67);font-size:12px;line-height:1.75}
+.buyer-footer-column{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.buyer-footer-column h2{width:100%;margin:2px 0 4px;padding-bottom:10px;border-bottom:1px solid rgba(210,185,128,.25);color:#d2b980;font-size:10px;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
+.buyer-footer-column>a{display:flex;flex-direction:column;gap:3px;color:rgba(239,244,240,.72);font-size:12px;line-height:1.45;text-decoration:none;transition:color .15s}
+.buyer-footer-column>a:hover{color:#fff}
+.buyer-footer-contact{gap:13px}
+.buyer-footer-contact>a{padding-left:11px;border-left:1px solid rgba(210,185,128,.45)}
+.buyer-contact-label{color:rgba(239,244,240,.46);font-size:9px;letter-spacing:.05em}
+.buyer-footer-bottom{display:flex;justify-content:space-between;gap:12px;padding:17px 0 20px;color:rgba(239,244,240,.43);font-size:9px;letter-spacing:.025em}
+@media(max-width:760px){.buyer-footer-grid{grid-template-columns:1fr 1fr;gap:30px 24px}.buyer-footer-brand{grid-column:1/-1}.buyer-footer-copy{max-width:440px}}
+@media(max-width:520px){.buyer-footer{margin-top:28px}.buyer-footer-inner{padding:30px 19px 0}.buyer-footer-grid{grid-template-columns:1fr;gap:25px;padding-bottom:25px}.buyer-footer-brand{grid-column:auto}.buyer-footer-column{gap:10px}.buyer-footer-bottom{flex-direction:column;gap:5px;padding:14px 0 17px}.buyer-footer-copy{font-size:11px}}
