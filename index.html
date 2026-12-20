@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/buyer.css">
   <script defer src="js/app.js"></script>
+    <link rel="stylesheet" href="css/brochure.css">
 </head>
 <body>
   <header class="site-header">
@@ -31,8 +32,7 @@
       <div class="hero-copy">
         <div class="eyebrow"><span data-hi="खरीदारों के लिए" data-en="BUYER SOURCING">BUYER SOURCING</span></div>
         <h1 id="page-title" data-hi="औषधीय उत्पादों की सोर्सिंग, स्पष्ट और सरल।" data-en="Source botanical products with clarity.">Source botanical products with clarity.</h1>
-        <p class="hero-lede" data-hi="अपनी संस्था और उत्पादों की खरीद आवश्यकता दर्ज करें। हमारी टीम उपयुक्त उत्पादकों के साथ अगली बातचीत में मदद करेगी।" data-en="Share your organisation and product requirements. Our team will help coordinate the next conversation with suitable producers.">Share your organisation and product requirements. Our team will help coordinate the next conversation with suitable producers.</p>
-        <p class="hero-disclaimer" data-hi="यह अभिलेख शुरुआती व्यावसायिक रुचि के लिए है; यह खरीद आदेश या बाध्यकारी प्रतिबद्धता नहीं है।" data-en="This record captures preliminary business interest; it is not a purchase order or binding commitment.">This record captures preliminary business interest; it is not a purchase order or binding commitment.</p>
+        <p class="hero-lede" data-hi="अपनी संस्था और उत्पादों की खरीद आवश्यकता दर्ज करें।" data-en="Share your organisation and product requirements.">Share your organisation and product requirements.</p>
       </div>
     </section>
 
@@ -40,7 +40,6 @@
       <div class="form-heading-row">
         <div>
           <h2 id="form-heading" data-hi="खरीदार विवरण" data-en="Buyer record">Buyer record</h2>
-          <p data-hi="संस्था, उत्पादों की मांग और अगली कार्रवाई दर्ज करें।" data-en="Capture organisation details, product demand and next steps.">Capture organisation details, product demand and next steps.</p>
         </div>
       </div>
 
@@ -85,7 +84,6 @@
             <label class="field"><span data-hi="ईमेल" data-en="Email">Email</span><input name="email" type="email" autocomplete="email" maxlength="160" placeholder="name@company.com" data-hi-placeholder="name@company.com"></label>
             <label class="field span-2"><span data-hi="अन्य श्रेणी (यदि लागू हो)" data-en="Other category (if applicable)">Other category (if applicable)</span><input name="otherCategory" maxlength="100" placeholder="Specify if you selected Other" data-hi-placeholder="यदि अन्य चुना है, तो लिखें"></label>
           </div>
-          <div class="inline-hint" data-hi="* चिह्न वाले फील्ड आवश्यक हैं। आपकी जानकारी इस ब्राउज़र में ड्राफ्ट के रूप में अपने-आप सेव होती है।" data-en="Fields marked * are required. Your draft is automatically saved in this browser.">Fields marked * are required. Your draft is automatically saved in this browser.</div>
         </section>
 
         <section class="form-step" data-step="2" aria-labelledby="step-title-2" hidden>
@@ -168,7 +166,7 @@
     <div class="footer-brand"><img src="Logo.png" alt="Aushadhiyog"><strong>Aushadhiyog Pvt. Ltd.</strong></div>
     <nav class="footer-links" aria-label="Footer links">
       <a href="http://aushadhiyog.com/#how" target="_blank" rel="noopener" data-hi="हमारे बारे में" data-en="About us">About us</a>
-      <a href="assets/brochures/farmer.jpeg" id="openBrochure" data-hi="ब्रोशर" data-en="Brochure">Brochure</a>
+      <a href="#brochureModal" id="openBrochure" data-hi="ब्रोशर" data-en="Brochure">Brochure</a>
       <a href="http://aushadhiyog.com/" target="_blank" rel="noopener" data-hi="मुख्य वेबसाइट" data-en="Main website">Main website</a>
       <a href="policy.html" data-hi="गोपनीयता नीति" data-en="Privacy policy">Privacy policy</a>
       <a href="terms.html" data-hi="नियम एवं शर्तें" data-en="Terms &amp; Conditions">Terms &amp; Conditions</a>
@@ -177,13 +175,18 @@
     </nav>
     <div class="footer-bottom"><span>© 2026 Aushadhiyog Platform Pvt. Ltd.</span></div>
   </footer>
-  <div id="brochureModal" class="brochure-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="brochureTitle">
-    <button type="button" class="brochure-close" id="closeBrochure" aria-label="Close brochure" data-en-aria-label="Close brochure" data-hi-aria-label="ब्रोशर बंद करें">×</button>
-    <h2 id="brochureTitle" data-hi="Aushadhiyog ब्रोशर" data-en="Aushadhiyog brochure">Aushadhiyog brochure</h2>
-    <img src="assets/brochures/farmer.jpeg" alt="Aushadhiyog farmer brochure">
-  </div>
-  <div id="brochureBackdrop" class="brochure-backdrop" aria-hidden="true"></div>
+  <div id="brochureModal" class="asset-brochure-modal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="brochureTitle">
+  <section class="asset-brochure-dialog">
+    <header class="asset-brochure-header">
+      <h2 id="brochureTitle" class="asset-brochure-heading" data-hi="ब्रोशर एवं दस्तावेज़" data-en="Brochures &amp; documents">Brochures &amp; documents</h2>
+      <button id="brochureModalClose" class="asset-brochure-close" type="button" aria-label="Close">×</button>
+    </header>
+    <p id="brochureStatus" class="asset-brochure-status" role="status" aria-live="polite">Loading assets…</p>
+    <div id="brochureList" class="asset-brochure-grid"></div>
+  </section>
+</div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="printRecordContent" class="print-record" aria-hidden="true"></div>
+  <script defer src="js/brochure.js"></script>
 </body>
 </html>

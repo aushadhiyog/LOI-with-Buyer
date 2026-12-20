@@ -421,25 +421,6 @@
   }
 
   document.querySelectorAll('.language-btn').forEach((button) => button.addEventListener('click', () => applyLanguage(button.dataset.lang)));
-  const brochureModal = document.getElementById('brochureModal');
-  const brochureBackdrop = document.getElementById('brochureBackdrop');
-  const closeBrochure = () => {
-    brochureModal.classList.remove('open');
-    brochureModal.setAttribute('aria-hidden', 'true');
-    brochureBackdrop.classList.remove('open');
-    document.body.style.overflow = '';
-  };
-  document.getElementById('openBrochure').addEventListener('click', (event) => {
-    event.preventDefault();
-    brochureModal.classList.add('open');
-    brochureModal.setAttribute('aria-hidden', 'false');
-    brochureBackdrop.classList.add('open');
-    document.body.style.overflow = 'hidden';
-    document.getElementById('closeBrochure').focus();
-  });
-  document.getElementById('closeBrochure').addEventListener('click', closeBrochure);
-  brochureBackdrop.addEventListener('click', closeBrochure);
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && brochureModal.classList.contains('open')) closeBrochure(); });
   document.getElementById('addProduct').addEventListener('click', () => {
     interactedSteps.add(2);
     addProductRow();
