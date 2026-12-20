@@ -10,8 +10,13 @@
   const SUPABASE_PUBLIC_KEY = 'sb_publishable_NJqbTz6P9UVhhIAE4k0fRw_zAmkxJ8b';
   const SUPABASE_ANON_JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndvcGVndmVyZW5hY2Zzcnh5dm9lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3NDk4OTIsImV4cCI6MjExMzMyNTg5Mn0.XFd-5BJr4LmRX_ebAP1ie7c__Hhft114MTzKf_wRWq8';
   const SUBMIT_ENDPOINT = `${SUPABASE_URL}/functions/v1/buyer-submit`;
-  let pendingRequestKey = (() => { try { return sessionStorage.getItem('aushadhiyog_pending_buyer_request') || null; } catch (_) { return null; } })();
-  let allocatedRecordNumber = (() => { try { return sessionStorage.getItem('aushadhiyog_registered_buyer_number') || null; } catch (_) { return null; } })();
+  let pendingRequestKey = null;
+  let allocatedRecordNumber = null;
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+    sessionStorage.removeItem('aushadhiyog_pending_buyer_request');
+    sessionStorage.removeItem('aushadhiyog_registered_buyer_number');
+  } catch (_) { /* Storage is optional. */ }
   let previewUrl = null;
   let previewPdfDocument = null;
   let previewPageNumber = 1;
@@ -76,6 +81,14 @@
     if (parsed.getFullYear() !== year || parsed.getMonth() !== month - 1 || parsed.getDate() !== day) return '';
     return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   };
+  function pdfFileName(recordNumber, contactPerson) {
+    const prefix = recordNumber || 'Preview';
+    const person = String(contactPerson || 'Buyer').trim();
+    const safe = `${prefix} - ${person}`.replaceAll('/', '-').replaceAll('\\', '-')
+      .replace(/[<>:"|?*\u0000-\u001f]/g, '-')
+      .replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 180);
+    return `${safe || 'Buyer-record'}.pdf`;
+  }
   function applyLanguage(nextLanguage) {
     language = nextLanguage === 'hi' ? 'hi' : 'en';
     document.documentElement.lang = language;
@@ -156,7 +169,6 @@
       row.remove();
       updateProductRows();
       updateStepUI();
-      persistDraft();
     });
     updateProductRows();
   }
@@ -358,57 +370,17 @@
       <p class="print-foot">${labels.disclaimer} · Aushadhiyog Pvt. Ltd.</p>`;
   }
 
-  function persistDraft() {
-    try {
-      const values = {};
-      [...form.elements].forEach((field) => {
-        if (!field.name) return;
-        if (field.type === 'checkbox' || field.type === 'radio') {
-          if (!values[field.name]) values[field.name] = [];
-          if (field.checked) values[field.name].push(field.value);
-        } else if (!['submit', 'button'].includes(field.type) && !['productName', 'productForm', 'productQuantity', 'productFrequency'].includes(field.name)) values[field.name] = field.value;
-      });
-      values.products = [...document.querySelectorAll('.product-row')].map((row) => ({ name: row.querySelector('[name="productName"]').value, form: row.querySelector('[name="productForm"]').value, quantity: row.querySelector('[name="productQuantity"]').value, frequency: row.querySelector('[name="productFrequency"]').value }));
-      values.currentStep = currentStep;
-      storageSet(DRAFT_KEY, JSON.stringify(values));
-    } catch (error) { /* Private browsing or a full storage quota should not block form use. */ }
-  }
-
-  function restoreDraft() {
-    try {
-      const saved = JSON.parse(storageGet(DRAFT_KEY) || 'null');
-      if (!saved) return;
-      Object.entries(saved).forEach(([name, value]) => {
-        if (name === 'products' || name === 'currentStep') return;
-        const fields = [...form.querySelectorAll(`[name="${CSS.escape(name)}"]`)];
-        fields.forEach((field) => {
-          if (field.type === 'checkbox' || field.type === 'radio') field.checked = Array.isArray(value) && value.includes(field.value);
-          else if (typeof value === 'string') field.value = value;
-        });
-      });
-      const recordDate = document.getElementById('recordDate');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(recordDate.value)) recordDate.value = formatRecordDate(recordDate.value);
-      if (Array.isArray(saved.products) && saved.products.length) {
-        document.getElementById('productRows').replaceChildren();
-        saved.products.slice(0, 6).forEach((item) => addProductRow(item));
-      }
-      currentStep = Math.min(TOTAL_STEPS, Math.max(1, Number(saved.currentStep) || 1));
-    } catch (error) { try { localStorage.removeItem(DRAFT_KEY); } catch (storageError) { /* Ignore unavailable storage. */ } }
-  }
-
   document.querySelectorAll('.language-btn').forEach((button) => button.addEventListener('click', () => applyLanguage(button.dataset.lang)));
   document.getElementById('addProduct').addEventListener('click', () => {
     interactedSteps.add(2);
     addProductRow();
     updateStepUI();
-    persistDraft();
     document.querySelector('.product-row:last-child [name="productName"]').focus();
   });
   document.getElementById('nextStep').addEventListener('click', () => {
     reviewedSteps.add(currentStep);
     currentStep = Math.min(TOTAL_STEPS, currentStep + 1);
     updateStepUI();
-    persistDraft();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.getElementById('prevStep').addEventListener('click', () => {
@@ -422,7 +394,6 @@
     if (target !== currentStep) reviewedSteps.add(currentStep);
     currentStep = target;
     updateStepUI();
-    persistDraft();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
   const onFormChange = (event) => {
@@ -430,7 +401,6 @@
     if (section) interactedSteps.add(Number(section.dataset.step));
     else if (['recordDate', 'channel'].includes(event.target.name)) interactedSteps.add(1);
     updateStepUI();
-    persistDraft();
   };
   form.addEventListener('input', onFormChange);
   form.addEventListener('change', onFormChange);
@@ -451,7 +421,7 @@
     try {
       if (document.fonts?.ready) await document.fonts.ready;
       const rendered = await window.html2canvas(source, {
-        scale: 2,
+        scale: 2.5,
         useCORS: true,
         backgroundColor: '#ffffff',
         logging: false,
@@ -480,7 +450,7 @@
           rendered, 0, top, rendered.width, pageHeightPx, 0, 0, rendered.width, pageHeightPx
         );
         const pageHeightMm = pageHeightPx / pixelsPerMm;
-        pdf.addImage(pageCanvas.toDataURL('image/jpeg', 0.94), 'JPEG', marginMm, marginMm, printableWidthMm, pageHeightMm, undefined, 'FAST');
+        pdf.addImage(pageCanvas.toDataURL('image/png'), 'PNG', marginMm, marginMm, printableWidthMm, pageHeightMm, undefined, 'FAST');
       }
       return pdf.output('blob');
     } finally {
@@ -510,7 +480,7 @@
     const canvas = document.getElementById('pdfPreviewCanvas');
     const viewportBox = document.getElementById('pdfPreviewViewport');
     const baseViewport = page.getViewport({ scale: 1 });
-    const displayWidth = Math.max(1, Math.min(420, viewportBox.clientWidth - 24));
+    const displayWidth = Math.max(1, Math.min(500, viewportBox.clientWidth - 24));
     const viewport = page.getViewport({ scale: displayWidth / baseViewport.width });
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.ceil(viewport.width * pixelRatio);
@@ -552,7 +522,10 @@
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     const blob = await renderPdfBlob(collectRecord());
     previewUrl = URL.createObjectURL(blob);
-    document.getElementById('downloadPreview').href = previewUrl;
+    const record = collectRecord();
+    const downloadLink = document.getElementById('downloadPreview');
+    downloadLink.href = previewUrl;
+    downloadLink.download = pdfFileName(null, record.contactPerson);
     shell.hidden = false;
     previewPageNumber = 1;
     try {
@@ -602,7 +575,6 @@
         return;
       }
     }
-    persistDraft();
     pendingRequestKey = pendingRequestKey || crypto.randomUUID();
     try { sessionStorage.setItem('aushadhiyog_pending_buyer_request', pendingRequestKey); } catch (_) { /* optional */ }
     document.getElementById('recordReady').hidden = false;
@@ -623,6 +595,12 @@
       const registered = await postSubmission({ action: 'register', requestKey: pendingRequestKey, payload: baseRecord });
       const record = { ...baseRecord, recordId: registered.record_number };
       const pdfBlob = await renderPdfBlob(record);
+      const previousPreviewUrl = previewUrl;
+      previewUrl = URL.createObjectURL(pdfBlob);
+      const downloadLink = document.getElementById('downloadPreview');
+      downloadLink.href = previewUrl;
+      downloadLink.download = pdfFileName(registered.record_number, baseRecord.contactPerson);
+      if (previousPreviewUrl) URL.revokeObjectURL(previousPreviewUrl);
       const bytes = new Uint8Array(await pdfBlob.arrayBuffer());
       let binary = '';
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -664,9 +642,40 @@
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
+  function clearUnsavedForm() {
+    form.reset();
+    document.getElementById('productRows').replaceChildren();
+    currentStep = 1;
+    pendingRequestKey = null;
+    allocatedRecordNumber = null;
+    reviewedSteps.clear();
+    interactedSteps.clear();
+    addProductRow();
+    document.getElementById('recordDate').value = formatRecordDate(dateToday());
+    document.getElementById('recordReady').hidden = true;
+    document.getElementById('submitBuyer').disabled = false;
+    if (previewPdfDocument) {
+      try { previewPdfDocument.destroy(); } catch (_) { /* Ignore stale preview cleanup errors. */ }
+      previewPdfDocument = null;
+    }
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+    updateStepUI();
+    applyLanguage(language);
+  }
+  window.addEventListener('pagehide', () => {
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+      sessionStorage.removeItem('aushadhiyog_pending_buyer_request');
+      sessionStorage.removeItem('aushadhiyog_registered_buyer_number');
+    } catch (_) { /* Storage is optional. */ }
+  });
+  window.addEventListener('pageshow', clearUnsavedForm);
+
   document.getElementById('recordDate').value = formatRecordDate(dateToday());
   addProductRow();
-  restoreDraft();
   updateStepUI();
   applyLanguage(language);
 })();

@@ -91,12 +91,17 @@ Deno.serve(async (req: Request) => {
           typeof body.pdfBase64 !== "string" || body.pdfBase64.length > 10_000_000) {
         return json({ error: "Invalid PDF request" }, 400);
       }
-      const check = await fetch(`${supabaseUrl}/rest/v1/buyer_intakes?request_key=eq.${encodeURIComponent(body.requestKey)}&select=record_number&limit=1`, {
+      const check = await fetch(`${supabaseUrl}/rest/v1/buyer_intakes?request_key=eq.${encodeURIComponent(body.requestKey)}&select=record_number,payload&limit=1`, {
         headers, signal: AbortSignal.timeout(15_000),
       });
       const rows = await check.json().catch(() => null);
       if (!check.ok || !Array.isArray(rows) || !rows[0]) return json({ error: "Registration not found" }, 404);
       const recordNumber = rows[0].record_number as string;
+      const savedPayload = rows[0].payload && typeof rows[0].payload === "object"
+        ? rows[0].payload as Record<string, unknown> : {};
+      const contactPerson = typeof savedPayload.contactPerson === "string" ? savedPayload.contactPerson : "Buyer";
+      const fileBase = `${recordNumber} - ${contactPerson}`.replaceAll("/", "-").replaceAll("\\", "-")
+        .replace(/[<>:"|?*\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 180);
       if (typeof body.recordNumber !== "string" || body.recordNumber !== recordNumber) return json({ error: "Record number mismatch" }, 400);
 
       let raw: string;
@@ -144,7 +149,7 @@ Deno.serve(async (req: Request) => {
       const form = new FormData();
       form.append("chat_id", chatId);
       form.append("caption", `नया खरीदार अभिलेख: ${recordNumber}`);
-      form.append("document", new Blob([bytes], { type: "application/pdf" }), `${recordNumber.replaceAll("/", "-")}.pdf`);
+      form.append("document", new Blob([bytes], { type: "application/pdf" }), `${fileBase || "Buyer-record"}.pdf`);
 
       let telegram: Response;
       let telegramResult: Record<string, unknown>;
