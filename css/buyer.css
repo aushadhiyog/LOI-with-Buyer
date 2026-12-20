@@ -69,3 +69,19 @@ main{max-width:1080px;padding:14px 26px 42px}
 .buyer-footer-bottom{display:flex;justify-content:space-between;gap:12px;padding:17px 0 20px;color:rgba(239,244,240,.43);font-size:9px;letter-spacing:.025em}
 @media(max-width:760px){.buyer-footer-grid{grid-template-columns:1fr 1fr;gap:30px 24px}.buyer-footer-brand{grid-column:1/-1}.buyer-footer-copy{max-width:440px}}
 @media(max-width:520px){.buyer-footer{margin-top:28px}.buyer-footer-inner{padding:30px 19px 0}.buyer-footer-grid{grid-template-columns:1fr;gap:25px;padding-bottom:25px}.buyer-footer-brand{grid-column:auto}.buyer-footer-column{gap:10px}.buyer-footer-bottom{flex-direction:column;gap:5px;padding:14px 0 17px}.buyer-footer-copy{font-size:11px}}
+
+
+/* Error markers stay hidden until a section is reviewed or a final submit is attempted. */
+.field.has-error>span:first-child::after,
+.meta-field.has-error>span::after,
+.meta-field.has-error>legend::after,
+.choice-fieldset.has-error>legend::after,
+.acknowledge.has-error>span::after{
+  content:"";display:inline-block;width:6px;height:6px;margin:0 0 1px 7px;border-radius:50%;background:var(--danger);vertical-align:middle
+}
+.field.has-error>span:first-child,.meta-field.has-error>span,.meta-field.has-error>legend,.choice-fieldset.has-error>legend,.acknowledge.has-error>span{color:var(--danger)}
+.field input[aria-invalid="true"],.field select[aria-invalid="true"],.field textarea[aria-invalid="true"],.meta-field input[aria-invalid="true"],.choice-card:has(input[aria-invalid="true"]),.status-card:has(input[aria-invalid="true"]){border-color:#c8756c;background-color:#fffafa}
+.product-table input[aria-invalid="true"],.product-table select[aria-invalid="true"]{border-color:#c8756c;background:#fffafa}
+.product-table th.has-error{color:var(--danger)}
+.product-table th.has-error::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 1px 5px;border-radius:50%;background:var(--danger);vertical-align:middle}
+.product-row.has-error td{border-bottom-color:#efd5d2}

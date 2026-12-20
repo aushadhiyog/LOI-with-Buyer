@@ -176,6 +176,82 @@
     if (add) add.disabled = rows.length >= 6;
   }
 
+  function getStepIssues(step) {
+    const section = document.querySelector(`.form-step[data-step="${step}"]`);
+    if (!section) return [];
+    const issues = [];
+    const add = (field) => { if (field && !issues.includes(field)) issues.push(field); };
+    const field = (name) => section.querySelector(`[name="${name}"]`);
+    const checked = (name) => section.querySelector(`[name="${name}"]:checked`);
+
+    for (const control of section.querySelectorAll('input,select,textarea')) {
+      if (control.type === 'radio') {
+        if (control.required && !checked(control.name)) add(control);
+      } else if (control.type === 'checkbox') {
+        if (control.required && !control.checked) add(control);
+      } else if (control.required && !control.value.trim()) {
+        add(control);
+      } else if (control.value && !control.checkValidity()) {
+        add(control);
+      }
+    }
+
+    if (step === 1) {
+      const recordDate = document.getElementById('recordDate');
+      if (!parseRecordDate(recordDate.value) || !recordDate.checkValidity()) add(recordDate);
+      const phone = field('phone');
+      const digits = phone ? phone.value.replace(/\D/g, '').length : 0;
+      if (!phone || digits < 10 || digits > 15 || !phone.checkValidity()) add(phone);
+      if (!form.querySelector('[name="channel"]:checked')) add(form.querySelector('[name="channel"]'));
+      if (!checked('category')) add(field('category'));
+    }
+
+    if (step === 2) {
+      const rows = [...section.querySelectorAll('.product-row')];
+      const started = rows.filter((row) => [...row.querySelectorAll('input,select')].some((control) => control.value.trim()));
+      if (!started.length) add(rows[0]?.querySelector('[name="productName"]'));
+      started.forEach((row) => {
+        ['productName', 'productForm', 'productQuantity', 'productFrequency'].forEach((name) => {
+          const control = row.querySelector(`[name="${name}"]`);
+          if (!control.value.trim()) add(control);
+        });
+      });
+    }
+    if (step === 3) {
+      if (!checked('response')) add(field('response'));
+      if (!checked('status')) add(field('status'));
+    }
+    if (step === 4) {
+      if (!checked('nextAction')) add(field('nextAction'));
+      ['nextContactDate', 'responsibleRep'].forEach((name) => { if (!field(name).value.trim()) add(field(name)); });
+    }
+    if (step === 5 && !checked('acknowledged')) add(field('acknowledged'));
+    return issues;
+  }
+
+  function syncFieldErrors() {
+    form.querySelectorAll('[aria-invalid="true"]').forEach((control) => control.removeAttribute('aria-invalid'));
+    form.querySelectorAll('.has-error').forEach((element) => element.classList.remove('has-error'));
+    reviewedSteps.forEach((step) => {
+      getStepIssues(step).forEach((control) => {
+        control.setAttribute('aria-invalid', 'true');
+        let container;
+        if (control.name === 'recordDate') container = control.closest('.meta-field');
+        else if (control.name === 'channel') container = document.querySelector('.channel-field');
+        else if (control.name === 'response' || control.name === 'nextAction') container = control.closest('.form-step')?.querySelector('.choice-fieldset');
+        else if (control.name === 'status') container = control.closest('.form-step')?.querySelector('.status-fieldset');
+        else if (control.name === 'acknowledged') container = control.closest('.acknowledge');
+        else if (['productName', 'productForm', 'productQuantity', 'productFrequency'].includes(control.name)) {
+          container = control.closest('.product-row');
+          const headerIndex = { productName: 2, productForm: 3, productQuantity: 4, productFrequency: 5 }[control.name];
+          document.querySelector(`.product-table thead th:nth-child(${headerIndex})`)?.classList.add('has-error');
+        }
+        else container = control.closest('.field') || control.closest('.product-row');
+        if (container) container.classList.add('has-error');
+      });
+    });
+  }
+
   function updateStepUI() {
     document.querySelectorAll('.form-step').forEach((section) => {
       const active = Number(section.dataset.step) === currentStep;
@@ -194,6 +270,7 @@
       if (reviewed) tab.setAttribute('aria-invalid', String(!complete)); else tab.removeAttribute('aria-invalid');
       if (active) tab.setAttribute('aria-current', 'step'); else tab.removeAttribute('aria-current');
     });
+    syncFieldErrors();
     document.getElementById('progressBar').style.width = `${(currentStep / TOTAL_STEPS) * 100}%`;
     document.getElementById('stepCount').textContent = `${currentStep} / ${TOTAL_STEPS}`;
     document.getElementById('prevStep').hidden = currentStep === 1;
@@ -202,132 +279,25 @@
   }
 
   function isStepComplete(step) {
-    const section = document.querySelector(`.form-step[data-step="${step}"]`);
-    if (!section) return false;
-    const value = (name) => (section.querySelector(`[name="${name}"]`)?.value || '').trim();
-    const checked = (name) => Boolean(section.querySelector(`[name="${name}"]:checked`));
-    const controlsValid = [...section.querySelectorAll('input,select,textarea')]
-      .filter((field) => field.value && field.type !== 'checkbox' && field.type !== 'radio')
-      .every((field) => field.checkValidity());
-    if (!controlsValid) return false;
-    if (step === 1) {
-      const phone = section.querySelector('[name="phone"]');
-      const digits = phone ? phone.value.replace(/\D/g, '').length : 0;
-      const recordDate = document.getElementById('recordDate');
-      return Boolean(parseRecordDate(recordDate.value) && recordDate.checkValidity() && value('buyerName') && value('location') && value('contactPerson') && digits >= 10 && digits <= 15 && phone.checkValidity() && form.querySelector('[name="channel"]:checked') && checked('category'));
-    }
-    if (step === 2) {
-      const rows = [...document.querySelectorAll('.product-row')];
-      const started = rows.filter((row) => [...row.querySelectorAll('input,select')].some((field) => field.value.trim()));
-      return Boolean(started.length && rows[0]?.querySelector('[name="productName"]').value.trim() && started.every((row) => row.querySelector('[name="productName"]').value.trim() && row.querySelector('[name="productForm"]').value && row.querySelector('[name="productQuantity"]').value.trim() && row.querySelector('[name="productFrequency"]').value));
-    }
-    if (step === 3) return checked('response') && checked('status');
-    if (step === 4) return checked('nextAction') && Boolean(value('nextContactDate') && value('responsibleRep'));
-    if (step === 5) return checked('acknowledged') && Boolean(value('companyRep') && value('companySignature') && value('buyerRep') && value('buyerSignature'));
-    return false;
+    return getStepIssues(step).length === 0;
   }
 
   function validateStep(step) {
-    const section = document.querySelector(`.form-step[data-step="${step}"]`);
-    for (const field of section.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]),select,textarea')) {
-      if (field.value && !field.checkValidity()) {
-        showToast(TEXT[language].invalid, true);
-        field.focus();
-        return false;
-      }
-    }
-    const requiredFields = [...section.querySelectorAll('input[required],select[required],textarea[required]')];
-    for (const field of requiredFields) {
-      if (field.type === 'radio') {
-        if (!section.querySelector(`input[name="${CSS.escape(field.name)}"]:checked`)) {
-          showToast(TEXT[language].status, true);
-          field.focus();
-          return false;
-        }
-        continue;
-      }
-      if (field.type === 'checkbox') {
-        if (!field.checked) {
-          showToast(TEXT[language].required, true);
-          field.focus();
-          return false;
-        }
-        continue;
-      }
-      if (!field.value.trim()) {
-        showToast(TEXT[language].required, true);
-        field.focus();
-        return false;
-      }
-      if (field.name === 'phone') {
-        const digitCount = field.value.replace(/\D/g, '').length;
-        if (digitCount < 10 || digitCount > 15) {
-          showToast(TEXT[language].invalid, true);
-          field.focus();
-          return false;
-        }
-      }
-      if (!field.checkValidity()) {
-        showToast(TEXT[language].invalid, true);
-        field.focus();
-        return false;
-      }
-    }
-    if (step === 1) {
-      const recordDate = document.getElementById('recordDate');
-      if (!parseRecordDate(recordDate.value) || !recordDate.checkValidity()) {
-        showToast(recordDate.value ? TEXT[language].invalid : TEXT[language].required, true);
-        recordDate.focus();
-        return false;
-      }
-      if (!form.querySelector('[name="channel"]:checked')) {
-        showToast(TEXT[language].channel, true);
-        form.querySelector('[name="channel"]').focus();
-        return false;
-      }
-      if (!section.querySelector('[name="category"]:checked')) {
-        showToast(TEXT[language].category, true);
-        section.querySelector('[name="category"]').focus();
-        return false;
-      }
-    }
-    if (step === 3 && !section.querySelector('[name="response"]:checked')) {
-      showToast(TEXT[language].response, true);
-      section.querySelector('[name="response"]').focus();
-      return false;
-    }
-    if (step === 4) {
-      const missingAction = !section.querySelector('[name="nextAction"]:checked');
-      const missingDate = !section.querySelector('[name="nextContactDate"]').value;
-      const missingRep = !section.querySelector('[name="responsibleRep"]').value.trim();
-      if (missingAction || missingDate || missingRep) {
-        showToast(TEXT[language].followup, true);
-        const focusTarget = missingAction ? section.querySelector('[name="nextAction"]') : missingDate ? section.querySelector('[name="nextContactDate"]') : section.querySelector('[name="responsibleRep"]');
-        focusTarget.focus();
-        return false;
-      }
-    }
-    if (step === 2) {
-      const rows = [...document.querySelectorAll('.product-row')];
-      const filledRows = rows.filter((row) => [...row.querySelectorAll('input,select')].some((field) => field.value.trim()));
-      if (!filledRows.length || !rows[0].querySelector('[name="productName"]').value.trim()) {
-        showToast(TEXT[language].product, true);
-        rows[0].querySelector('[name="productName"]').focus();
-        return false;
-      }
-      for (const row of filledRows) {
-        const name = row.querySelector('[name="productName"]');
-        const productForm = row.querySelector('[name="productForm"]');
-        const quantity = row.querySelector('[name="productQuantity"]');
-        const frequency = row.querySelector('[name="productFrequency"]');
-        if (!name.value.trim() || !productForm.value || !quantity.value.trim() || !frequency.value) {
-          showToast(TEXT[language].productComplete, true);
-          ( !name.value.trim() ? name : !productForm.value ? productForm : !quantity.value.trim() ? quantity : frequency).focus();
-          return false;
-        }
-      }
-    }
-    return true;
+    const issues = getStepIssues(step);
+    if (!issues.length) return true;
+    const first = issues[0];
+    const invalidFormat = first.value && first.type !== 'checkbox' && first.type !== 'radio' && !first.checkValidity();
+    let message = invalidFormat ? TEXT[language].invalid : TEXT[language].required;
+    if (!invalidFormat && step === 1 && first.name === 'channel') message = TEXT[language].channel;
+    else if (!invalidFormat && step === 1 && first.name === 'category') message = TEXT[language].category;
+    else if (!invalidFormat && step === 2) message = TEXT[language].productComplete;
+    else if (!invalidFormat && step === 3 && first.name === 'response') message = TEXT[language].response;
+    else if (!invalidFormat && step === 3 && first.name === 'status') message = TEXT[language].status;
+    else if (!invalidFormat && step === 4) message = TEXT[language].followup;
+    else if (!invalidFormat && step === 5) message = TEXT[language].signature;
+    showToast(message, true);
+    first.focus();
+    return false;
   }
 
   function collectRecord() {
@@ -429,21 +399,21 @@
     document.querySelector('.product-row:last-child [name="productName"]').focus();
   });
   document.getElementById('nextStep').addEventListener('click', () => {
-    if (interactedSteps.has(currentStep)) reviewedSteps.add(currentStep);
+    reviewedSteps.add(currentStep);
     currentStep = Math.min(TOTAL_STEPS, currentStep + 1);
     updateStepUI();
     persistDraft();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.getElementById('prevStep').addEventListener('click', () => {
-    if (interactedSteps.has(currentStep)) reviewedSteps.add(currentStep);
+    reviewedSteps.add(currentStep);
     currentStep = Math.max(1, currentStep - 1);
     updateStepUI();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   document.querySelectorAll('.step-tab').forEach((tab) => tab.addEventListener('click', () => {
     const target = Number(tab.dataset.stepTarget);
-    if (target !== currentStep && interactedSteps.has(currentStep)) reviewedSteps.add(currentStep);
+    if (target !== currentStep) reviewedSteps.add(currentStep);
     currentStep = target;
     updateStepUI();
     persistDraft();
@@ -461,8 +431,8 @@
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    for (let step = 1; step <= TOTAL_STEPS; step++) reviewedSteps.add(step);
     for (let step = 1; step <= TOTAL_STEPS; step++) {
-      reviewedSteps.add(step);
       currentStep = step;
       updateStepUI();
       if (!validateStep(step)) {

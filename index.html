@@ -45,9 +45,9 @@
 
       <form id="buyerForm" novalidate>
       <div class="record-meta">
-        <label class="meta-field"><span data-hi="तिथि" data-en="Record date">Record date</span><input id="recordDate" name="recordDate" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" data-hi-placeholder="DD/MM/YYYY" required pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" aria-label="Record date" data-hi-aria-label="अभिलेख तिथि" data-en-aria-label="Record date"></label>
+        <label class="meta-field"><span data-hi="तिथि" data-en="Record date">Record date <b>*</b></span><input id="recordDate" name="recordDate" type="text" inputmode="numeric" autocomplete="off" placeholder="DD/MM/YYYY" data-hi-placeholder="DD/MM/YYYY" required pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" aria-label="Record date" data-hi-aria-label="अभिलेख तिथि" data-en-aria-label="Record date"></label>
         <label class="meta-field"><span data-hi="अभिलेख संख्या" data-en="Record number">Record number</span><input id="recordId" name="recordId" type="text" maxlength="80" autocomplete="off" placeholder="" aria-label="Record number" data-hi-aria-label="अभिलेख संख्या"></label>
-        <fieldset class="meta-field channel-field"><legend data-hi="संपर्क माध्यम" data-en="Contact channel">Contact channel</legend>
+        <fieldset class="meta-field channel-field"><legend data-hi="संपर्क माध्यम" data-en="Contact channel">Contact channel <b>*</b></legend>
           <label class="check-option"><input type="checkbox" name="channel" value="in-person"><span data-hi="व्यक्तिगत" data-en="In person">In person</span></label>
           <label class="check-option"><input type="checkbox" name="channel" value="phone"><span data-hi="फोन" data-en="Phone">Phone</span></label>
           <label class="check-option"><input type="checkbox" name="channel" value="online"><span data-hi="ऑनलाइन" data-en="Online">Online</span></label>
@@ -88,14 +88,14 @@
 
         <section class="form-step" data-step="2" aria-labelledby="step-title-2" hidden>
           <div class="step-intro"><h3 id="step-title-2" data-hi="उत्पाद एवं संभावित मांग" data-en="Products & potential demand">Products &amp; potential demand</h3></div>
-          <div class="product-table-wrap"><table class="product-table"><thead><tr><th data-hi="क्र.सं." data-en="#">#</th><th data-hi="उत्पाद का नाम" data-en="Product name">Product name</th><th data-hi="स्वरूप" data-en="Form">Form</th><th data-hi="संभावित मात्रा" data-en="Estimated quantity">Estimated quantity</th><th data-hi="खरीद आवृत्ति" data-en="Purchase frequency">Purchase frequency</th><th><span class="sr-only" data-hi="हटाएं" data-en="Remove">Remove</span></th></tr></thead><tbody id="productRows"></tbody></table></div>
+          <div class="product-table-wrap"><table class="product-table"><thead><tr><th data-hi="क्र.सं." data-en="#">#</th><th data-hi="उत्पाद का नाम" data-en="Product name">Product name <b>*</b></th><th data-hi="स्वरूप" data-en="Form">Form <b>*</b></th><th data-hi="संभावित मात्रा" data-en="Estimated quantity">Estimated quantity <b>*</b></th><th data-hi="खरीद आवृत्ति" data-en="Purchase frequency">Purchase frequency <b>*</b></th><th><span class="sr-only" data-hi="हटाएं" data-en="Remove">Remove</span></th></tr></thead><tbody id="productRows"></tbody></table></div>
           <button type="button" class="text-button" id="addProduct"><span data-hi="एक और उत्पाद जोड़ें" data-en="Add another product">Add another product</span></button>
           <label class="field quality-field"><span data-hi="गुणवत्ता / तकनीकी विनिर्देश" data-en="Quality / technical specifications">Quality / technical specifications</span><textarea name="qualityRequirements" rows="4" maxlength="1200" placeholder="e.g. moisture, grade, active constituent, testing or certification requirements" data-hi-placeholder="उदा. नमी, ग्रेड, सक्रिय घटक, परीक्षण या प्रमाणन की जरूरत"></textarea></label>
         </section>
 
         <section class="form-step" data-step="3" aria-labelledby="step-title-3" hidden>
           <div class="step-intro"><h3 id="step-title-3" data-hi="खरीदार रुचि एवं वर्तमान स्थिति" data-en="Buyer interest & current status">Buyer interest &amp; current status</h3></div>
-          <fieldset class="choice-fieldset"><legend data-hi="प्रतिक्रिया (एक या अधिक चुनें)" data-en="Response (select all that apply)">Response (select all that apply)</legend><div class="choice-grid">
+          <fieldset class="choice-fieldset"><legend data-hi="प्रतिक्रिया (एक या अधिक चुनें)" data-en="Response (select all that apply)">Response (select all that apply) <b>*</b></legend><div class="choice-grid">
             <label class="choice-card"><input type="checkbox" name="response" value="profile"><span data-hi="प्रोफाइल में रुचि" data-en="Interested in profile">Interested in profile</span></label>
             <label class="choice-card"><input type="checkbox" name="response" value="sample"><span data-hi="नमूना / COA रिपोर्ट मांगी" data-en="Sample / COA report requested">Sample / COA report requested</span></label>
             <label class="choice-card"><input type="checkbox" name="response" value="price"><span data-hi="मूल्य एवं शर्तों पर चर्चा" data-en="Discussed price & terms">Discussed price &amp; terms</span></label>
@@ -114,15 +114,15 @@
 
         <section class="form-step" data-step="4" aria-labelledby="step-title-4" hidden>
           <div class="step-intro"><h3 id="step-title-4" data-hi="आगामी कार्रवाई (Follow-up)" data-en="Next steps (follow-up)">Next steps (follow-up)</h3></div>
-          <fieldset class="choice-fieldset"><legend data-hi="अगला कदम (एक या अधिक चुनें)" data-en="Next action (select all that apply)">Next action (select all that apply)</legend><div class="choice-grid">
+          <fieldset class="choice-fieldset"><legend data-hi="अगला कदम (एक या अधिक चुनें)" data-en="Next action (select all that apply)">Next action (select all that apply) <b>*</b></legend><div class="choice-grid">
             <label class="choice-card"><input type="checkbox" name="nextAction" value="profile"><span data-hi="प्रोफाइल / सूची भेजें" data-en="Send profile / catalogue">Send profile / catalogue</span></label>
             <label class="choice-card"><input type="checkbox" name="nextAction" value="sample"><span data-hi="नमूना / कोटेशन भेजें" data-en="Send sample / quotation">Send sample / quotation</span></label>
             <label class="choice-card"><input type="checkbox" name="nextAction" value="report"><span data-hi="टेस्ट रिपोर्ट साझा करें" data-en="Share test report">Share test report</span></label>
             <label class="choice-card"><input type="checkbox" name="nextAction" value="meeting"><span data-hi="अगली बैठक तय करें" data-en="Schedule next meeting">Schedule next meeting</span></label>
           </div></fieldset>
           <div class="field-grid follow-grid">
-            <label class="field"><span data-hi="अगली संपर्क तिथि" data-en="Next contact date">Next contact date</span><input type="date" name="nextContactDate"></label>
-            <label class="field"><span data-hi="जिम्मेदार प्रतिनिधि" data-en="Responsible representative">Responsible representative</span><input name="responsibleRep" maxlength="100" placeholder="Name" data-hi-placeholder="नाम"></label>
+            <label class="field"><span data-hi="अगली संपर्क तिथि" data-en="Next contact date">Next contact date <b>*</b></span><input type="date" name="nextContactDate"></label>
+            <label class="field"><span data-hi="जिम्मेदार प्रतिनिधि" data-en="Responsible representative">Responsible representative <b>*</b></span><input name="responsibleRep" maxlength="100" placeholder="Name" data-hi-placeholder="नाम"></label>
           </div>
         </section>
 
