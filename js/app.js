@@ -222,8 +222,7 @@
       const recordDate = document.getElementById('recordDate');
       if (!parseRecordDate(recordDate.value) || !recordDate.checkValidity()) add(recordDate);
       const phone = field('phone');
-      const digits = phone ? phone.value.replace(/\D/g, '').length : 0;
-      if (!phone || digits < 10 || digits > 15 || !phone.checkValidity()) add(phone);
+      if (!phone || !/^[0-9]{10}$/.test(phone.value) || !phone.checkValidity()) add(phone);
       if (!form.querySelector('[name="channel"]:checked')) add(form.querySelector('[name="channel"]'));
       if (!checked('category')) add(field('category'));
     }
@@ -396,6 +395,11 @@
     updateStepUI();
     document.querySelector('.form-shell').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }));
+  const phoneInput = form.querySelector('[name="phone"]');
+  phoneInput.addEventListener('input', () => {
+    const digits = phoneInput.value.replace(/[^0-9]/g, '').slice(0, 10);
+    if (phoneInput.value !== digits) phoneInput.value = digits;
+  });
   const onFormChange = (event) => {
     const section = event.target.closest('.form-step');
     if (section) interactedSteps.add(Number(section.dataset.step));

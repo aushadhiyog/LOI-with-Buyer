@@ -11,9 +11,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const validText = (value: unknown, max: number) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 const validList = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 10 && value.every((item) => typeof item === "string");
+const validPhone = (value: unknown) => typeof value === "string" && /^[0-9]{10}$/.test(value);
+const validEmail = (value: unknown) => value === undefined || value === "" ||
+  (typeof value === "string" && value.length <= 160 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/.test(value));
 const validBuyerPayload = (p: Record<string, unknown>) =>
   validText(p.recordDate, 20) && validText(p.buyerName, 140) && validText(p.location, 100) &&
-  validText(p.contactPerson, 100) && validText(p.phone, 30) && validList(p.channel) && validList(p.category) &&
+  validText(p.contactPerson, 100) && validPhone(p.phone) && validEmail(p.email) && validList(p.channel) && validList(p.category) &&
   Array.isArray(p.products) && p.products.length > 0 && p.products.length <= 6 && p.products.every((x) =>
     x && typeof x === "object" && validText((x as Record<string, unknown>).name, 120) &&
     validText((x as Record<string, unknown>).form, 40) && validText((x as Record<string, unknown>).estimatedQuantity, 80) &&
